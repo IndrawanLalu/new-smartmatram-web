@@ -1,15 +1,22 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { ChevronRight, Download, Inbox, Loader2 } from "lucide-react";
+import { ChevronRight, Download, Inbox, Loader2, TriangleAlert } from "lucide-react";
 import { BTN_GHOST, CARD, CHIP, CHIP_OFF, CHIP_ON, EYEBROW } from "@/app/admin/_ui";
 import { UNITS, type CurrentUser, canSeeAllUnits } from "@/lib/roles";
-import { useRekapData, type BarisRekap, type Kelompok, type TotalRekap } from "../_hooks/useRekapData";
+import {
+  useRekapData,
+  type BarisRekap,
+  type Kelompok,
+  type PenyulangRekap,
+  type SectionRekap,
+  type TotalRekap,
+} from "../_hooks/useRekapData";
 
 /**
- * Rekap Data — tabel per penyulang, klik untuk membuka per segmen (10 Okt 2026).
- * HANYA dari tiang yang sudah diinspeksi (inspeksi Selesai/Diverifikasi):
- * panjang ketikan impor dan inspeksi yang masih berjalan tidak dihitung.
+ * Rekap Data — tabel Penyulang → Section → Segmen seperti pohon di /peta
+ * (10 Okt 2026; section 26 Nov 2026). Segmen aktif yang ada tiangnya tampil
+ * semua; ANGKANYA hanya dari tiang yang sudah diinspeksi (Selesai/Diverifikasi).
  */
 
 const fmtKms = (v: number | undefined) =>
@@ -44,12 +51,14 @@ function SelAngka({ b, kelompok }: { b: Sel; kelompok: Kelompok[] }) {
 export default function RekapData({ user }: { user: CurrentUser }) {
   const bolehSemua = canSeeAllUnits(user.role);
   const [ulp, setUlp] = useState(bolehSemua ? "" : (user.unit ?? ""));
-  const { penyulang, kelompok, total, loading, galat } = useRekapData(ulp);
+  const { penyulang, kelompok, total, diperbarui, loading, galat } = useRekapData(ulp);
   const [buka, setBuka] = useState<Set<string>>(new Set());
   const [mengunduh, setMengunduh] = useState(false);
 
   const kunci = (p: BarisRekap) => `${p.ulp}|${p.penyulang}`;
-  const semuaTerbuka = penyulang.length > 0 && penyulang.every((p) => buka.has(kunci(p)));
+  const kunciSection = (p: PenyulangRekap, s: SectionRekap) => `${kunci(p)}#${s.id}`;
+  const semuaKunci = penyulang.flatMap((p) => [kunci(p), ...p.sectionDaftar.map((s) => kunciSection(p, s))]);
+  const semuaTerbuka = penyulang.length > 0 && semuaKunci.every((k) => buka.has(k));
   const alih = (k: string) =>
     setBuka((s) => {
       const n = new Set(s);
@@ -73,8 +82,15 @@ export default function RekapData({ user }: { user: CurrentUser }) {
       <div className={`${CARD} p-5`}>
         <p className={EYEBROW}>Rekap data JTM</p>
         <p className="text-xs text-ink-soft mt-1 max-w-3xl">
-          Hanya dari tiang yang <b>sudah diinspeksi</b> (inspeksi Selesai atau Diverifikasi). Panjang ketikan dari impor dan
-          inspeksi yang masih berjalan tidak dihitung. Klik penyulang untuk melihat per segmen.
+          Susunan Penyulang → Section → Segmen sama dengan peta; semua segmen yang ada tiangnya tampil. Angkanya hanya dari
+          tiang yang <b>sudah diinspeksi</b> (inspeksi Selesai atau Diverifikasi) — segmen yang belum diinspeksi bernilai
+          kosong. Klik penyulang untuk melihat section, klik section untuk melihat segmennya.
+          {diperbarui && (
+            <>
+              {" "}Diperbarui otomatis tiap 5 menit — terakhir pukul{" "}
+              <b>{new Date(diperbarui).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</b>.
+            </>
+          )}
         </p>
         <div className="flex flex-wrap items-center gap-2 mt-3">
           {bolehSemua &&
@@ -85,7 +101,7 @@ export default function RekapData({ user }: { user: CurrentUser }) {
             ))}
           <div className="ml-auto flex gap-2">
             <button
-              onClick={() => setBuka(semuaTerbuka ? new Set() : new Set(penyulang.map(kunci)))}
+              onClick={() => setBuka(semuaTerbuka ? new Set() : new Set(semuaKunci))}
               disabled={!penyulang.length}
               className={BTN_GHOST}
             >
@@ -107,14 +123,14 @@ export default function RekapData({ user }: { user: CurrentUser }) {
           <p className="p-5 text-sm text-red-600">{galat}</p>
         ) : !penyulang.length ? (
           <div className="flex flex-col items-center py-16 gap-2 text-ink-muted text-sm">
-            <Inbox size={22} /> Belum ada inspeksi JTM yang selesai{ulp ? ` di ${ulp}` : ""}.
+            <Inbox size={22} /> Belum ada segmen JTM yang bertiang{ulp ? ` di ${ulp}` : ""}.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-[13px] text-ink">
               <thead>
                 <tr className="bg-navy-600 text-white">
-                  <th rowSpan={2} className={`${TH} text-left sticky left-0 z-10 bg-navy-600 min-w-[240px] !border-l-0`}>Penyulang / segmen</th>
+                  <th rowSpan={2} className={`${TH} text-left sticky left-0 z-10 bg-navy-600 min-w-[240px] !border-l-0`}>Penyulang / section / segmen</th>
                   <th rowSpan={2} className={TH}>ULP</th>
                   <th rowSpan={2} className={`${TH} ${PISAH}`}>kms</th>
                   <th rowSpan={2} className={TH}>Tiang</th>
@@ -150,21 +166,25 @@ export default function RekapData({ user }: { user: CurrentUser }) {
                           <span className="inline-flex items-center gap-1">
                             <ChevronRight size={14} className={`text-ink-muted transition-transform ${terbuka ? "rotate-90" : ""}`} />
                             {p.penyulang}
-                            <span className="text-ink-soft font-normal text-xs">· {p.segmenDaftar.length} segmen</span>
+                            <span className="text-ink-soft font-normal text-xs">
+                              · {p.sectionDaftar.filter((s) => s.baris).length} section · {p.jumlahSegmen} segmen
+                            </span>
                           </span>
                         </td>
                         <td className="px-2.5 py-2 text-ink border-l border-line">{p.ulp}</td>
                         <SelAngka b={p} kelompok={kelompok} />
                       </tr>
                       {terbuka &&
-                        p.segmenDaftar.map((s) => (
-                          <tr key={s.segmen_id} className="border-b border-line bg-white text-ink">
-                            <td className="pl-8 pr-2.5 py-2 sticky left-0 bg-white max-w-[340px] truncate text-ink" title={s.segmen ?? ""}>
-                              └ {s.segmen}
-                            </td>
-                            <td className="border-l border-line" />
-                            <SelAngka b={s} kelompok={kelompok} />
-                          </tr>
+                        p.sectionDaftar.map((s) => (
+                          <BarisSection
+                            key={s.id || "lain"}
+                            s={s}
+                            kelompok={kelompok}
+                            // Server lama tanpa section: segmen langsung di bawah penyulang.
+                            tanpaJudul={p.sectionDaftar.length === 1 && !s.baris}
+                            terbuka={buka.has(kunciSection(p, s))}
+                            onAlih={() => alih(kunciSection(p, s))}
+                          />
                         ))}
                     </Fragment>
                   );
@@ -178,6 +198,51 @@ export default function RekapData({ user }: { user: CurrentUser }) {
         )}
       </div>
     </div>
+  );
+}
+
+interface BarisSectionProps {
+  s: SectionRekap;
+  kelompok: Kelompok[];
+  tanpaJudul: boolean;
+  terbuka: boolean;
+  onAlih: () => void;
+}
+
+function BarisSection({ s, kelompok, tanpaJudul, terbuka, onAlih }: BarisSectionProps) {
+  const lintas = s.segmenDaftar.filter((x) => x.lintas).length;
+  const tampilSegmen = tanpaJudul || terbuka;
+  return (
+    <>
+      {!tanpaJudul && (
+        <tr onClick={onAlih} className={`border-b border-line cursor-pointer ${terbuka ? "bg-teal-50/60" : "bg-white hover:bg-teal-50/40"}`}>
+          <td className={`pl-6 pr-2.5 py-2 sticky left-0 font-semibold text-navy-700 ${terbuka ? "bg-teal-50" : "bg-white"}`}>
+            <span className="inline-flex items-center gap-1">
+              <ChevronRight size={13} className={`text-ink-muted transition-transform ${terbuka ? "rotate-90" : ""}`} />
+              {s.baris ? s.baris.section : <span className="italic font-normal text-ink-soft">Belum masuk section</span>}
+              <span className="text-ink-soft font-normal text-xs">· {s.segmenDaftar.length} segmen</span>
+              {lintas > 0 && <span className="text-amber-600 font-normal text-xs">· ⚠ {lintas}</span>}
+            </span>
+          </td>
+          <td className="border-l border-line" />
+          {s.baris ? <SelAngka b={s.baris} kelompok={kelompok} /> : <td colSpan={99} className="border-l border-line" />}
+        </tr>
+      )}
+      {tampilSegmen &&
+        s.segmenDaftar.map((x) => (
+          <tr key={x.id} className="border-b border-line bg-white text-ink">
+            <td
+              className={`${tanpaJudul ? "pl-8" : "pl-12"} pr-2.5 py-2 sticky left-0 bg-white max-w-[380px] truncate text-ink`}
+              title={x.lintas ? `${x.segmen ?? ""} — melewati keypoint: ${x.lintas}` : (x.segmen ?? "")}
+            >
+              └ {x.segmen}
+              {x.lintas && <TriangleAlert size={12} className="inline ml-1 -mt-0.5 text-amber-500" />}
+            </td>
+            <td className="border-l border-line" />
+            <SelAngka b={x} kelompok={kelompok} />
+          </tr>
+        ))}
+    </>
   );
 }
 

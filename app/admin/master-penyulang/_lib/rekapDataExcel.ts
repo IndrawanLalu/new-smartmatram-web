@@ -24,7 +24,7 @@ export async function unduhRekapData(penyulang: PenyulangRekap[], kelompok: Kelo
 
   // Kepala dua baris.
   const H = { bold: true, bgColor: CLR_HEADER };
-  mergeSet(ws, 3, 1, 4, 1, "Penyulang / Segmen", H);
+  mergeSet(ws, 3, 1, 4, 1, "Penyulang / Section / Segmen", H);
   mergeSet(ws, 3, 2, 4, 2, "ULP", H);
   mergeSet(ws, 3, 3, 4, 3, "kms", H);
   mergeSet(ws, 3, 4, 4, 4, "Tiang", H);
@@ -65,9 +65,22 @@ export async function unduhRekapData(penyulang: PenyulangRekap[], kelompok: Kelo
     r++;
   };
 
+  const judul = (nama: string) => {
+    const sel = ws.getCell(r, 1);
+    sel.value = nama;
+    styleCell(sel, { bold: true, bgColor: "F1F8E9", align: "left", wrap: false });
+    for (let i = 2; i <= jumlahKolom; i++) styleCell(ws.getCell(r, i), { bgColor: "F1F8E9" });
+    r++;
+  };
+
   for (const p of penyulang) {
     tulis(p.penyulang, p.ulp, p, { bold: true, bgColor: "E8F5E9" });
-    for (const s of p.segmenDaftar) tulis(`    └ ${s.segmen ?? ""}`, "", s, {});
+    const tanpaJudul = p.sectionDaftar.length === 1 && !p.sectionDaftar[0].baris;
+    for (const s of p.sectionDaftar) {
+      if (s.baris) tulis(`  ▸ ${s.baris.section ?? ""}`, "", s.baris, { bold: true, bgColor: "F1F8E9" });
+      else if (!tanpaJudul) judul("  ▸ Belum masuk section");
+      for (const x of s.segmenDaftar) tulis(`${tanpaJudul ? "    " : "        "}└ ${x.segmen ?? ""}${x.lintas ? " ⚠" : ""}`, "", x, {});
+    }
   }
   tulis("JUMLAH", "", total, { bold: true, bgColor: CLR_HEADER });
 

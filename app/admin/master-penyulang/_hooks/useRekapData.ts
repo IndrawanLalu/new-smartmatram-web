@@ -3,16 +3,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import { urutHuluHilir } from "@/lib/urutHuluHilir";
 
 /**
- * Rekap Data JTM per penyulang → per segmen (10 Okt 2026), dari
- * `rekap_data_jtm`. HANYA tiang dari inspeksi Selesai/Diverifikasi — angkanya
- * dihitung di database, layar ini cuma menyusun kolom dan label.
+ * Rekap Data JTM per penyulang → section → segmen (10 Okt 2026; section 26 Nov
+ * 2026, sama dengan pohon di /peta). Yang tampil = segmen aktif yang ada
+ * tiangnya; ANGKANYA hanya dari tiang inspeksi Selesai/Diverifikasi — dihitung
+ * di database, layar ini cuma menyusun kolom dan label.
  */
 
 type Isi = Record<string, number>;
 
+export type Tingkat = "penyulang" | "section" | "segmen" | "jumlah";
+
 export interface BarisRekap {
+  /** Tidak ada di server lama (rekap_data_jtm) → diturunkan dari segmen_id/penyulang. */
+  tingkat?: Tingkat;
+  section_id?: string | null;
+  section?: string | null;
+  section_urutan?: number | null;
+  induk_segmen_id?: string | null;
+  /** Segmen melewati keypoint, mis. "GI AMPENAN (12 tiang) · LBS MUSIUM (8 tiang)". */
+  lintas?: string | null;
   penyulang: string;
   ulp: string;
   segmen_id: string | null;
@@ -29,8 +41,68 @@ export interface BarisRekap {
   gardu_beban_kva: number;
 }
 
+export interface SegmenRekap extends BarisRekap {
+  id: string;
+}
+
+/** baris null = segmen yang belum masuk section mana pun. */
+export interface SectionRekap {
+  id: string;
+  baris: BarisRekap | null;
+  segmenDaftar: SegmenRekap[];
+}
+
 export interface PenyulangRekap extends BarisRekap {
-  segmenDaftar: BarisRekap[];
+  sectionDaftar: SectionRekap[];
+  jumlahSegmen: number;
+}
+
+const tingkatDari = (r: BarisRekap): Tingkat =>
+  r.tingkat ?? (r.segmen_id ? "segmen" : r.penyulang ? "penyulang" : "jumlah");
+
+const BELUM_SECTION = "";
+
+/** Penyulang → section (hulu → hilir) → segmen (hulu → hilir), seperti pohon di peta. */
+function susunPohon(baris: BarisRekap[]): PenyulangRekap[] {
+  const induk = new Map<string, PenyulangRekap>();
+  const kunci = (r: BarisRekap) => `${r.ulp}|${r.penyulang}`;
+  for (const r of baris) {
+    if (tingkatDari(r) === "penyulang") induk.set(kunci(r), { ...r, sectionDaftar: [], jumlahSegmen: 0 });
+  }
+  const sec = new Map<string, Map<string, SectionRekap>>();
+  const ambilSection = (p: PenyulangRekap, id: string) => {
+    let m = sec.get(kunci(p));
+    if (!m) sec.set(kunci(p), (m = new Map()));
+    let s = m.get(id);
+    if (!s) m.set(id, (s = { id, baris: null, segmenDaftar: [] }));
+    return s;
+  };
+  for (const r of baris) {
+    const p = induk.get(kunci(r));
+    if (!p) continue;
+    const t = tingkatDari(r);
+    if (t === "section" && r.section_id) ambilSection(p, r.section_id).baris = r;
+    if (t === "segmen" && r.segmen_id) {
+      ambilSection(p, r.section_id ?? BELUM_SECTION).segmenDaftar.push({ ...r, id: r.segmen_id });
+      p.jumlahSegmen++;
+    }
+  }
+  const sambung = new Map(baris.filter((r) => r.segmen_id).map((r) => [r.segmen_id as string, r.induk_segmen_id ?? null]));
+  const nama = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").localeCompare(b ?? "", "id");
+  for (const p of induk.values()) {
+    const daftar = [...(sec.get(kunci(p))?.values() ?? [])];
+    for (const s of daftar) {
+      s.segmenDaftar.sort((a, b) => nama(a.segmen, b.segmen));
+      s.segmenDaftar = urutHuluHilir(s.segmenDaftar, sambung);
+    }
+    // Hulu → hilir; "belum masuk section" paling bawah.
+    daftar.sort((a, b) =>
+      !a.baris ? 1 : !b.baris ? -1
+        : (a.baris.section_urutan ?? 0) - (b.baris.section_urutan ?? 0) || nama(a.baris.section, b.baris.section),
+    );
+    p.sectionDaftar = daftar;
+  }
+  return [...induk.values()];
 }
 
 /** Satu kelompok kolom bergabung: judul di atas, satu kolom per nilai. */
@@ -60,23 +132,34 @@ const KOSONG = "-";
 /** Jenis tiang: tiang penyulang lain yang cuma ditumpangi kabel penyulang ini. */
 const MENUMPANG = "menumpang";
 
+const rpcBelumAda = (e: { code?: string; message: string }) =>
+  e.code === "PGRST202" || /could not find the function/i.test(e.message);
+
 /**
- * Semua baris dalam SATU panggilan (`rekap_data_jtm_semua`, master-penyulang-cepat.sql).
- * Dulu per 1000 baris — tiap halaman menjalankan ulang fungsi yang berat itu
- * dari awal, dan Semua ULP sering timeout. Server lama → cara lama.
+ * Dari SIMPANAN yang disegarkan pg_cron tiap 5 menit (`rekap_data_jtm_simpanan`,
+ * rekap-data-simpan.sql) — hitung langsung melewati batas waktu web.
+ * Simpanan belum ada/belum terisi → hitung langsung satu panggilan
+ * (`rekap_data_jtm_semua`) → server lama: per 1000 baris.
  */
-async function ambilRekap(ulp: string): Promise<BarisRekap[]> {
+async function ambilRekap(ulp: string): Promise<{ rows: BarisRekap[]; diperbarui: string | null }> {
+  const s = await supabaseBrowser.rpc("rekap_data_jtm_simpanan", { p_ulp: ulp || null });
+  if (s.error && !rpcBelumAda(s.error)) throw new Error(s.error.message);
+  const isi = s.data as { diperbarui: string | null; baris: BarisRekap[] } | null;
+  if (!s.error && isi?.diperbarui) return { rows: isi.baris ?? [], diperbarui: isi.diperbarui };
+
   const { data, error } = await supabaseBrowser.rpc("rekap_data_jtm_semua", { p_ulp: ulp || null });
-  if (!error) return (data ?? []) as BarisRekap[];
-  if (error.code !== "PGRST202" && !/could not find the function/i.test(error.message)) throw new Error(error.message);
-  return fetchAllRows<BarisRekap>(() =>
+  if (!error) return { rows: (data ?? []) as BarisRekap[], diperbarui: null };
+  if (!rpcBelumAda(error)) throw new Error(error.message);
+  const rows = await fetchAllRows<BarisRekap>(() =>
     supabaseBrowser.rpc("rekap_data_jtm", { p_ulp: ulp || null }).order("ulp").order("penyulang").order("segmen"),
   );
+  return { rows, diperbarui: null };
 }
 
 export function useRekapData(ulp: string) {
   const [baris, setBaris] = useState<BarisRekap[]>([]);
   const [label, setLabel] = useState<Record<string, { kode: string; label: string }[]>>({});
+  const [diperbarui, setDiperbarui] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [galat, setGalat] = useState<string | null>(null);
 
@@ -85,7 +168,7 @@ export function useRekapData(ulp: string) {
     void (async () => {
       setLoading(true);
       try {
-        const [rows, opsi, penanda] = await Promise.all([
+        const [rekap, opsi, penanda] = await Promise.all([
           ambilRekap(ulp),
           supabaseBrowser
             .from("jtm_opsi_ref")
@@ -103,7 +186,8 @@ export function useRekapData(ulp: string) {
           .filter((p) => p.kode.toLowerCase() !== "gardu")
           .map((p) => ({ kode: p.kode.toLowerCase(), label: p.label ?? p.kode }));
         setLabel(l);
-        setBaris(rows.map((r) => ({
+        setDiperbarui(rekap.diperbarui);
+        setBaris(rekap.rows.map((r) => ({
           ...r,
           kms: Number(r.kms),
           gardu_kva: Number(r.gardu_kva),
@@ -119,12 +203,7 @@ export function useRekapData(ulp: string) {
     return () => { hidup = false; };
   }, [ulp]);
 
-  const penyulang = useMemo<PenyulangRekap[]>(() => {
-    const induk = new Map<string, PenyulangRekap>();
-    for (const r of baris) if (!r.segmen_id && r.penyulang) induk.set(`${r.ulp}|${r.penyulang}`, { ...r, segmenDaftar: [] });
-    for (const r of baris) if (r.segmen_id) induk.get(`${r.ulp}|${r.penyulang}`)?.segmenDaftar.push(r);
-    return [...induk.values()];
-  }, [baris]);
+  const penyulang = useMemo(() => susunPohon(baris), [baris]);
 
   /** Kolom = nilai yang benar-benar muncul, urut pilihan di Pengaturan JTM;
    *  nilai yang tak dikenal & "belum diisi" di ujung. */
@@ -150,7 +229,7 @@ export function useRekapData(ulp: string) {
    *  (penyulang = '') yang menghitung tiap batang fisik sekali — tiang yang
    *  ditumpangi tercatat di pemilik dan penumpangnya. */
   const total = useMemo(() => {
-    const fisik = baris.find((r) => !r.segmen_id && !r.penyulang);
+    const fisik = baris.find((r) => tingkatDari(r) === "jumlah");
     const jumlah = (f: (p: PenyulangRekap) => number) => penyulang.reduce((a, p) => a + f(p), 0);
     const isi = (kunci: Kelompok["kunci"]) => {
       const o: Isi = {};
@@ -170,7 +249,7 @@ export function useRekapData(ulp: string) {
     };
   }, [baris, penyulang]);
 
-  return { penyulang, kelompok, total, loading, galat };
+  return { penyulang, kelompok, total, diperbarui, loading, galat };
 }
 
 export type TotalRekap = ReturnType<typeof useRekapData>["total"];
