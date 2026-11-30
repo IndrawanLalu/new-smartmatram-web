@@ -1,50 +1,21 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import { UNITS } from "@/lib/roles";
 import { JENIS_DARI_KATEGORI, kunciGardu, susunBaris, type BarisPro, type ItemPro, type KolomJenis } from "./proNtb";
 
 /**
- * Data Copy to PRO NTB — dipakai layar (supabaseBrowser) DAN server (cek
- * PRO NTB malam & sesudah kirim, supabaseAdmin), supaya isinya sama persis:
- * `realisasi_rentang`, kolom per jenis (`pro_ntb_jenis`), label kategori
- * Pemeliharaan Jaringan, dan alamat gardu untuk LOKASI PEKERJAAN.
- *
- * Cek & Kirim ke spreadsheet memakai `ambilBarisBulan` (9 Nov 2026): baris WO
- * + realisasi sebulan dari `pro_ntb_baris` (scripts/pro-ntb-baris.sql).
+ * Data PRO NTB — dipakai layar (supabaseBrowser) DAN server (cek & kirim,
+ * supabaseAdmin): baris WO + realisasi dari `pro_ntb_baris`
+ * (scripts/pro-ntb-baris.sql), kolom per jenis (`pro_ntb_jenis`), label
+ * kategori Pemeliharaan Jaringan / PDKB, dan alamat gardu untuk LOKASI.
+ * Copy to PRO NTB (`ambilDataPro`) = Cek & Kirim (`ambilBarisBulan`) sejak
+ * 30 Nov 2026 — dulu Copy memakai `realisasi_rentang` dengan WO = REALISASI.
  */
 
 const POTONG = 200;
 
-/**
- * Pasang perisai binatang JTM & gardu oleh PDKB ikut PRO NTB sebagai baris
- * HARJAR (keputusan user 30 Nov 2026) — Rekap Kinerja tetap tanpa PDKB.
- * Sama dengan sisipan di `pro_ntb_baris` (scripts/pro-ntb-baris.sql).
- */
+/** Sumber baris perisai binatang PDKB di `pro_ntb_baris` (30 Nov 2026). */
 const SUMBER_PDKB = "pdkb_pekerjaan";
-const KATEGORI_PERISAI_PDKB = ["isolator", "jumper"];
-
-async function ambilPerisaiPdkb(sb: SupabaseClient, ulp: string, dari: string, sampai: string) {
-  const rows = await fetchAllRows<Record<string, unknown>>(() => {
-    const q = sb.from("pdkb_pekerjaan")
-      .select("id,ulp,jenis,penyulang,pekerjaan,pelaksana,tgl,created_at")
-      .eq("status", "Tercatat").in("kategori", KATEGORI_PERISAI_PDKB)
-      .gte("tgl", dari).lte("tgl", sampai);
-    return (ulp && ulp.toUpperCase() !== "SEMUA" ? q.eq("ulp", ulp.toUpperCase()) : q).order("tgl").order("id");
-  });
-  return rows.map((d) => ({
-    tgl: d.tgl,
-    kunci: JENIS_DARI_KATEGORI,
-    bagian: null,
-    ulp: String(d.ulp ?? "").toUpperCase(),
-    objek: [d.jenis, d.penyulang].filter(Boolean).join(" · "),
-    rincian: d.pekerjaan,
-    petugas: d.pelaksana,
-    waktu: new Date(String(d.created_at)).toLocaleTimeString("en-GB", { timeZone: "Asia/Makassar", hour12: false }),
-    km: null,
-    disetujui: true,
-    sumber: SUMBER_PDKB,
-    sumber_id: String(d.id),
-  }));
-}
 
 async function ambilAlamat(sb: SupabaseClient, item: ItemPro[]) {
   const kode = [...new Set(item.map((x) => x.objek.toUpperCase()))].filter((k) => k && k !== "—");
@@ -122,16 +93,34 @@ async function lengkapi(sb: SupabaseClient, rows: Record<string, unknown>[], ber
   };
 }
 
+/** "YYYY-MM" dari bulan `dari` sampai bulan `sampai`. */
+function bulanDalam(dari: string, sampai: string) {
+  const hasil: string[] = [];
+  let [y, m] = dari.slice(0, 7).split("-").map(Number);
+  const akhir = sampai.slice(0, 7);
+  for (;;) {
+    const b = `${y}-${String(m).padStart(2, "0")}`;
+    hasil.push(b);
+    if (b >= akhir) return hasil;
+    if (++m > 12) { m = 1; y++; }
+  }
+}
+
+/**
+ * Copy to PRO NTB (30 Nov 2026): baris SAMA dengan kirim otomatis —
+ * `pro_ntb_baris` per ULP & bulan (WO semua, realisasi apa adanya), disaring
+ * ke rentang tanggal. Baris WO yang belum dikerjakan bertanggal 1 bulan itu.
+ */
 export async function ambilDataPro(sb: SupabaseClient, ulp: string, dari: string, sampai: string): Promise<DataPro> {
-  // Diurutkan pada kunci unik: tanpa itu halaman 1.000-an berikutnya bisa
-  // dobel / melompati baris (sebulan semua ULP > 1.000 baris, 27 Okt 2026).
-  const [rows, pdkb] = await Promise.all([
-    fetchAllRows<Record<string, unknown>>(() =>
-      sb.rpc("realisasi_rentang", { p_ulp: ulp, p_dari: dari, p_sampai: sampai }).order("tgl").order("sumber").order("sumber_id"),
-    ),
-    ambilPerisaiPdkb(sb, ulp, dari, sampai),
-  ]);
-  return lengkapi(sb, [...rows, ...pdkb], false);
+  const daftarUlp = ulp.toUpperCase() === "SEMUA" ? UNITS.map((u) => u.value) : [ulp.toUpperCase()];
+  const potong = await Promise.all(daftarUlp.flatMap((u) => bulanDalam(dari, sampai).map((bln) => {
+    const [y, m] = bln.split("-").map(Number);
+    return fetchAllRows<Record<string, unknown>>(() =>
+      sb.rpc("pro_ntb_baris", { p_ulp: u, p_tahun: y, p_bulan: m }).order("kode_sumber"),
+    );
+  })));
+  const rows = potong.flat().filter((r) => String(r.tgl) >= dari && String(r.tgl) <= sampai);
+  return lengkapi(sb, rows, true);
 }
 
 /** Baris WO + realisasi sebulan satu ULP (`pro_ntb_baris`), bulan "YYYY-MM". */

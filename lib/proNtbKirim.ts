@@ -30,6 +30,16 @@ const VERSI_MIN = 4;
 const PUTARAN_MAKS = 6;
 /** Baris hasil per catatan kiriman (pro_ntb_kirim_log) — cukup untuk menelusuri galat. */
 const LOG_MAKS = 500;
+/**
+ * Spreadsheet masih ditulis kiriman sebelumnya (skrip menolak setelah menunggu
+ * kunci 30 dtk): tunggu lalu coba lagi, bukan langsung gagal. Tab yang lama
+ * (> batas tunggu proxy / fetch) membuat layar sudah lanjut ke tab berikutnya
+ * selagi skrip masih menulis — 30 Nov 2026 INS GARDU & HARGARDU gagal begini.
+ * 9 × (30 dtk kunci + 20 dtk jeda) ≈ 7,5 menit > batas 6 menit Google.
+ */
+const KUNCI_SIBUK = "sedang ditulis kiriman lain";
+const TUNGGU_KUNCI_MAKS = 9;
+const JEDA_KUNCI_MS = 20000;
 const TIDAK_MENJAWAB = "Skrip spreadsheet tidak menjawab — bisa jadi masih berjalan. Tunggu ±5 menit lalu kirim ulang: baris yang sudah tertulis tampil sebagai \"Diperbarui\" (tidak dobel).";
 
 export function rentangBulan(bulan: string) {
@@ -108,6 +118,7 @@ export async function kirimTab(o: {
   // Gabungan hasil semua putaran: putaran berikutnya hanya menggantikan baris
   // yang di putaran sebelumnya masih "sisa" (waktu habis).
   const gabung = new Map<string, { kode: string; aksi: string }>();
+  let tungguKunci = 0;
   for (let putaran = 1; ; putaran++) {
     let r: Awaited<ReturnType<typeof panggilSkrip>>;
     try {
@@ -117,6 +128,12 @@ export async function kirimTab(o: {
       return { ok: false, status: 504, error: TIDAK_MENJAWAB, hasil: [...gabung.values()] };
     }
     const { res, j } = r;
+    if (j.ok === false && j.error?.includes(KUNCI_SIBUK) && tungguKunci < TUNGGU_KUNCI_MAKS) {
+      tungguKunci++;
+      putaran--; // menunggu kunci bukan putaran tulis
+      await new Promise((s) => setTimeout(s, JEDA_KUNCI_MS));
+      continue;
+    }
     // Skrip lama: v1 mengabaikan `tab` (mengosongkan baris SMART tab lain),
     // v2–3 menulis per baris tanpa `lanjut` (kiriman awal bulan > 6 menit).
     if (j.ok && (j.versi ?? 1) < VERSI_MIN) {

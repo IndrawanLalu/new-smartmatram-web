@@ -6,13 +6,13 @@ import { useToast } from "@/app/admin/_components/Toast";
 import { BTN_GHOST, BTN_PRIMARY, FIELD } from "@/app/admin/_ui";
 import { useProNtb } from "../_hooks/useProNtb";
 import { META } from "../_lib/kinerjaMeta";
-import { teksTempel, timBawaan, type BarisPro } from "../_lib/proNtb";
+import { berumus, teksTempel, timBawaan, type BarisPro } from "../_lib/proNtb";
 import TabelProNtb from "./TabelProNtb";
 import AturProNtbModal from "./AturProNtbModal";
 import CekProNtb from "./CekProNtb";
 
 /**
- * Copy to PRO NTB (13 Okt 2026): realisasi harian disusun dalam 14 kolom
+ * Copy to PRO NTB (13 Okt 2026; 30 Nov = baris kirim otomatis) disusun dalam 14 kolom
  * laporan harian UIW, lalu disalin (tempel ke spreadsheet) atau diunduh Excel.
  * NAMA TIM diketik di layar — yang diketik untuk satu petugas ikut mengisi
  * baris lain petugas itu di jenis yang sama, selama layar ini terbuka.
@@ -59,8 +59,9 @@ export default function CopyProNtb({ ulpAwal, daftarUlp, pengatur }: Props) {
     if (kp) setTimPetugas((x) => ({ ...x, [kp]: v }));
   };
 
-  const timKosong = baris.filter((b) => !timDari(b).trim()).length;
-  const belumDiatur = META.filter((m) => baris.some((b) => b.item.kunci === m.kunci && !b.jenis?.jenis_pekerjaan));
+  // Kolom berumus di tab itu (NAMA TIM HARJAR, JENIS JTR, …) memang kosong.
+  const timKosong = baris.filter((b) => !berumus(b.item.kunci, 6) && !timDari(b).trim()).length;
+  const belumDiatur = META.filter((m) => !berumus(m.kunci, 4) && baris.some((b) => b.item.kunci === m.kunci && !b.jenis?.jenis_pekerjaan));
 
   const salin = async () => {
     try {
@@ -138,10 +139,12 @@ export default function CopyProNtb({ ulpAwal, daftarUlp, pengatur }: Props) {
       </div>
 
       <p className="text-xs text-ink-soft -mt-1">
-        Pekerjaan yang dikirim regu, <b>termasuk yang belum disetujui</b>, untuk laporan harian UIW.
+        Baris <b>sama dengan kirim otomatis</b>: semua WO (yang belum dikerjakan bertanggal 1) dan realisasi apa
+        adanya, <b>termasuk yang belum disetujui</b>. HARJAR hanya realisasi (WO = realisasi).
         <b> Salin</b> menyalin mulai kolom TANGGAL tanpa judul kolom — tempel di sel <b>TANGGAL</b> baris kosong
         pertama spreadsheet. Kolom yang diisi formula di spreadsheet (UIW, UP3, ULP, TIM PELAKSANA, KONTRAK,
-        KELOMPOK, SATUAN) tersalin kosong supaya formulanya tidak rusak. NAMA TIM tidak disimpan.
+        KELOMPOK, SATUAN, dan per tab: NAMA TIM HARJAR, WO tab gardu, …) tersalin kosong supaya formulanya
+        tidak rusak. NAMA TIM tidak disimpan.
       </p>
 
       {o.galat && !o.loading && (

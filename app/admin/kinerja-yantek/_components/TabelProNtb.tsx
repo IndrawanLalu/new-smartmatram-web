@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CARD } from "@/app/admin/_ui";
-import { KOLOM_FORMULA, KOLOM_PRO_NTB, selPro, type BarisPro } from "../_lib/proNtb";
+import { berumus, C_WO, KOLOM_FORMULA, KOLOM_PRO_NTB, selPro, type BarisPro } from "../_lib/proNtb";
 import IkonKolom from "@/app/admin/_kit/IkonKolom";
 
 /**
  * Tabel Copy to PRO NTB — kolom yang disalin saja: TANGGAL, JENIS PEKERJAAN,
- * LOKASI, NAMA TIM, WORK ORDER, REALISASI. Kolom yang diisi formula
- * spreadsheet tidak ditampilkan (tersalin kosong). NAMA TIM diketik di sini
+ * LOKASI, NAMA TIM, WORK ORDER, REALISASI. Kolom berumus di semua tab tidak
+ * ditampilkan; yang berumus hanya di tab tertentu (mis. NAMA TIM HARJAR, WO
+ * tab gardu) tampil "rumus" dan tersalin kosong. NAMA TIM diketik di sini
  * (tidak disimpan); kolom Status hanya di layar.
  */
 
@@ -21,7 +22,6 @@ const TAMPIL = KOLOM_PRO_NTB.map((k, c) => ({ k, c })).filter(({ c }) => !KOLOM_
 const C_JENIS = 4;
 const C_LOKASI = 5;
 const C_TIM = 6;
-const C_ANGKA = 11;
 const RUMUS = <span className="text-ink-muted italic">rumus</span>;
 
 interface Props {
@@ -53,6 +53,7 @@ export default function TabelProNtb({ baris, timDari, onTim }: Props) {
                 <tr key={b.id} className="hover:bg-navy-50/40">
                   {TAMPIL.map(({ c }) => {
                     const v = sel[c];
+                    if (berumus(b.item.kunci, c)) return <td key={c} className={`${TD} whitespace-nowrap`}>{RUMUS}</td>;
                     return c === C_TIM ? (
                       <td key={c} className={TD}>
                         <input
@@ -64,18 +65,18 @@ export default function TabelProNtb({ baris, timDari, onTim }: Props) {
                         {b.item.petugas && <p className="mt-0.5 text-[10px] text-ink-muted truncate max-w-28" title={b.item.petugas}>{b.item.petugas}</p>}
                       </td>
                     ) : (
-                      <td key={c} className={`${TD} ${c >= C_ANGKA ? "text-right tabular-nums" : ""} ${c === C_LOKASI ? "min-w-56" : "whitespace-nowrap"}`}>
+                      <td key={c} className={`${TD} ${c >= C_WO ? "text-right tabular-nums" : ""} ${c === C_LOKASI ? "min-w-56" : "whitespace-nowrap"}`}>
                         {c === C_JENIS && !b.jenis?.jenis_pekerjaan ? BELUM
-                          : c === C_ANGKA && !b.desimal ? RUMUS
-                          : c >= C_ANGKA && b.nilai === null ? <span className="text-amber-700 italic">kosong</span>
-
+                          : c >= C_WO && v === "" ? <span className="text-ink-muted">—</span>
                           : v}
                       </td>
                     );
                   })}
 
                   <td className={`${TD} whitespace-nowrap`}>
-                    {b.item.disetujui ? <span className="text-emerald-700">✅</span> : <span className="text-amber-700">⏳ belum disetujui</span>}
+                    {b.item.jalur === "wo" ? <span className="text-ink-muted">belum dikerjakan</span>
+                      : b.item.jalur === "sla" ? <span className="text-ink-muted">penyesuaian SLA</span>
+                      : b.item.disetujui ? <span className="text-emerald-700">✅</span> : <span className="text-amber-700">⏳ belum disetujui</span>}
                   </td>
                 </tr>
               );

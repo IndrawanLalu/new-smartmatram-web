@@ -1,6 +1,9 @@
 /**
- * Copy to PRO NTB — baris laporan harian UIW (spreadsheet PRO NTB) disusun
- * dari realisasi harian (`realisasi_rentang`), 13 Okt 2026.
+ * Copy to PRO NTB — baris laporan harian UIW (spreadsheet PRO NTB), 13 Okt
+ * 2026. Sejak 30 Nov 2026 disusun dari `pro_ntb_baris`, SAMA dengan kirim
+ * otomatis: WO semua (termasuk belum dikerjakan, tanggal 1), REALISASI apa
+ * adanya; HARJAR hanya realisasi dengan WO = REALISASI. Kolom berumus per tab
+ * lihat `berumus`. (Catatan lama di bawah: WO = REALISASI — tidak berlaku lagi.)
  *
  * Format dari contoh user: TANGGAL "02 Januari 2024", angka berkoma "3,56",
  * ULP "ULP AMPENAN", lokasi gardu "4415_AM077_ALAMAT", segmen = nama segmen.
@@ -24,8 +27,31 @@ export const KOLOM_PRO_NTB = [
   "TIM PELAKSANA", "JENIS KONTRAK", "KELOMPOK PEKERJAAN", "SATUAN", "WORK ORDER", "REALISASI",
 ];
 
-/** Indeks (dalam KOLOM_PRO_NTB) kolom yang diisi formula spreadsheet. */
+/** Indeks (dalam KOLOM_PRO_NTB) kolom yang diisi formula spreadsheet DI SEMUA TAB. */
 export const KOLOM_FORMULA = new Set([1, 2, 3, 7, 8, 9, 10]);
+const C_JENIS = 4;
+const C_TIM = 6;
+export const C_WO = 11;
+export const C_REALISASI = 12;
+/**
+ * Kolom berumus TAMBAHAN per jenis (= tab spreadsheet), dibaca dari baris
+ * judul spreadsheet PRO NTB Ampenan 30 Nov 2026: F JENIS, H NAMA TIM,
+ * M WORK ORDER. Kolom berumus tersalin KOSONG — nilai apa pun membuat
+ * ARRAYFORMULA-nya #REF!. Kirim otomatis membaca rumus dari spreadsheet
+ * langsung; ini untuk Salin & Excel.
+ */
+const RUMUS_TAMBAHAN: Record<string, number[]> = {
+  harjtm: [C_TIM],
+  igardu1: [C_WO],
+  igardu2: [C_WO],
+  hargardu: [C_TIM, C_WO],
+  jtr: [C_JENIS, C_TIM],
+  penyeimbangan: [C_TIM, C_WO],
+  optimasi: [C_JENIS, C_TIM, C_WO],
+  pengukuran: [C_JENIS, C_TIM, C_WO],
+};
+/** Kolom ke-c baris jenis ini diisi rumus spreadsheet (tersalin kosong)? */
+export const berumus = (kunci: string, c: number) => KOLOM_FORMULA.has(c) || (RUMUS_TAMBAHAN[kunci]?.includes(c) ?? false);
 /** Awalan lokasi gardu di laporan UIW (kode UP3 Mataram). */
 const KODE_UP3 = "4415";
 /** Jenis yang objeknya gardu → lokasi "4415_KODE_ALAMAT". */
@@ -143,11 +169,12 @@ export function susunBaris(
   });
 }
 
-/** Satu baris laporan sebagai daftar sel (13 kolom, kolom formula kosong). */
+/** Satu baris laporan sebagai daftar sel (13 kolom, kolom berumus kosong). */
 export function selPro(b: BarisPro, tim: string): string[] {
-  const n = angkaPro(b.nilai, b.desimal);
-  return [b.tanggal, "", "", "", b.jenis?.jenis_pekerjaan ?? "", b.lokasi, tim, "", "", "", "", b.desimal ? n : "", n];
-
+  const wo = b.wo === undefined ? b.nilai : b.wo;
+  const sel = [b.tanggal, "", "", "", b.jenis?.jenis_pekerjaan ?? "", b.lokasi, tim, "", "", "", "",
+    angkaPro(wo, b.desimal), angkaPro(b.nilai, b.desimal)];
+  return sel.map((v, c) => (berumus(b.item.kunci, c) ? "" : v));
 }
 
 /** Teks bertab untuk ditempel di sel TANGGAL spreadsheet (tanpa judul kolom). */
