@@ -30,6 +30,10 @@
 --                  dari WO menjadi realisasi dan sebaliknya.
 --   di luar WO   : '<sumber>|<id>|<bagian>|<tgl>' — sama dengan kode lama.
 --
+-- ★ 30 Nov 2026: + perisai binatang JTM/gardu PDKB sebagai baris HARJAR
+--   (sumber 'pdkb_pekerjaan', di luar WO) — keputusan user. HARJAR kini hanya
+--   realisasi (tanpa WO belum dikerjakan / penyesuaian SLA), WO = REALISASI.
+--
 -- Hanya MEMBACA fungsi yang sudah ada. Aman dijalankan ulang.
 -- ═══════════════════════════════════════════════════════════════════════════
 
@@ -60,13 +64,29 @@ LANGUAGE sql STABLE SET search_path = public AS $fn$
   ),
   r AS MATERIALIZED (
     SELECT x.*,
-      CASE WHEN x.kunci = 'harjtm' THEN
+      -- Hanya catatan Pemeliharaan Jaringan yang bisa berpasangan dengan tugas
+      -- manual (WO). PDKB pindahan memakai id yang sama dengan catatan aslinya.
+      CASE WHEN x.kunci = 'harjtm' AND x.sumber = 'pdkb_pekerjaan' THEN '#' || x.sumber_id
+           WHEN x.kunci = 'harjtm' THEN
              COALESCE((SELECT upper(btrim(t.lokasi)) FROM public.pemeliharaan_jaringan j
                         JOIN public.inspeksi t ON t.id = j.inspeksi_id
                        WHERE j.id::text = x.sumber_id AND t.source = 'tugas_manual'),
                       '#' || x.sumber_id)          -- bukan tugas manual = di luar WO
            ELSE upper(btrim(x.objek)) END AS ko
-    FROM b, public.realisasi_rentang(b.u, b.awal, b.akhir) x
+    FROM b, (
+      SELECT * FROM public.realisasi_rentang((SELECT u FROM b), (SELECT awal FROM b), (SELECT akhir FROM b))
+      UNION ALL
+      -- ★ 30 Nov 2026: pasang perisai binatang JTM & gardu oleh PDKB disisipkan
+      --   sebagai baris HARJAR (di luar WO) — hanya di PRO NTB, Rekap Kinerja
+      --   tetap tanpa PDKB. Kode kategori sama dengan Pemeliharaan Jaringan.
+      SELECT d.tgl, 'harjtm', NULL, upper(d.ulp), concat_ws(' · ', d.jenis, d.penyulang), d.pekerjaan,
+             d.pelaksana, (d.created_at AT TIME ZONE 'Asia/Makassar')::time, NULL::numeric, true,
+             'pdkb_pekerjaan', d.id::text
+      FROM public.pdkb_pekerjaan d
+      WHERE d.status = 'Tercatat' AND d.kategori IN ('isolator', 'jumper')
+        AND upper(d.ulp) = (SELECT u FROM b)
+        AND d.tgl BETWEEN (SELECT awal FROM b) AND (SELECT akhir FROM b)
+    ) x
     WHERE x.bagian IS DISTINCT FROM 'ujung'          -- tegangan ujung bukan baris PRO NTB
   ),
   rn AS (
@@ -135,7 +155,15 @@ LANGUAGE sql STABLE SET search_path = public AS $fn$
                                                WHEN x.kunci IN (SELECT k FROM gardu_jenis) THEN ceil(x.kurang)::int
                                                ELSE 1 END) n(i)
   )
-  SELECT * FROM (SELECT * FROM hasil UNION ALL SELECT * FROM penyesuaian) z
+  -- ★ 30 Nov 2026 (keputusan user): HARJAR (harjtm) hanya REALISASI — WO belum
+  --   dikerjakan & penyesuaian SLA tidak dikirim, WORK ORDER = REALISASI
+  --   (dulu baris di luar WO tersalin dengan kolom M kosong).
+  SELECT z.tgl, z.kunci, z.bagian, z.ulp, z.objek, z.rincian, z.petugas, z.waktu, z.km, z.disetujui,
+         z.sumber, z.sumber_id,
+         CASE WHEN z.kunci = 'harjtm' THEN z.realisasi ELSE z.wo END AS wo,
+         z.realisasi, z.kode_sumber, z.jalur
+  FROM (SELECT * FROM hasil UNION ALL SELECT * FROM penyesuaian) z
+  WHERE NOT (z.kunci = 'harjtm' AND z.jalur IN ('wo', 'sla'))
   ORDER BY z.tgl, z.kunci, z.objek;
 $fn$;
 

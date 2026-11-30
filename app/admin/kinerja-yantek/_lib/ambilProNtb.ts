@@ -14,6 +14,38 @@ import { JENIS_DARI_KATEGORI, kunciGardu, susunBaris, type BarisPro, type ItemPr
 
 const POTONG = 200;
 
+/**
+ * Pasang perisai binatang JTM & gardu oleh PDKB ikut PRO NTB sebagai baris
+ * HARJAR (keputusan user 30 Nov 2026) — Rekap Kinerja tetap tanpa PDKB.
+ * Sama dengan sisipan di `pro_ntb_baris` (scripts/pro-ntb-baris.sql).
+ */
+const SUMBER_PDKB = "pdkb_pekerjaan";
+const KATEGORI_PERISAI_PDKB = ["isolator", "jumper"];
+
+async function ambilPerisaiPdkb(sb: SupabaseClient, ulp: string, dari: string, sampai: string) {
+  const rows = await fetchAllRows<Record<string, unknown>>(() => {
+    const q = sb.from("pdkb_pekerjaan")
+      .select("id,ulp,jenis,penyulang,pekerjaan,pelaksana,tgl,created_at")
+      .eq("status", "Tercatat").in("kategori", KATEGORI_PERISAI_PDKB)
+      .gte("tgl", dari).lte("tgl", sampai);
+    return (ulp && ulp.toUpperCase() !== "SEMUA" ? q.eq("ulp", ulp.toUpperCase()) : q).order("tgl").order("id");
+  });
+  return rows.map((d) => ({
+    tgl: d.tgl,
+    kunci: JENIS_DARI_KATEGORI,
+    bagian: null,
+    ulp: String(d.ulp ?? "").toUpperCase(),
+    objek: [d.jenis, d.penyulang].filter(Boolean).join(" · "),
+    rincian: d.pekerjaan,
+    petugas: d.pelaksana,
+    waktu: new Date(String(d.created_at)).toLocaleTimeString("en-GB", { timeZone: "Asia/Makassar", hour12: false }),
+    km: null,
+    disetujui: true,
+    sumber: SUMBER_PDKB,
+    sumber_id: String(d.id),
+  }));
+}
+
 async function ambilAlamat(sb: SupabaseClient, item: ItemPro[]) {
   const kode = [...new Set(item.map((x) => x.objek.toUpperCase()))].filter((k) => k && k !== "—");
   const peta = new Map<string, string>();
@@ -29,11 +61,11 @@ async function ambilAlamat(sb: SupabaseClient, item: ItemPro[]) {
   return peta;
 }
 
-/** Label kategori Pemeliharaan Jaringan per id catatan (`sumber_id`). */
-async function ambilKategori(sb: SupabaseClient, id: string[]) {
+/** Label kategori per id catatan (`sumber_id`) — Pemeliharaan Jaringan atau PDKB. */
+async function ambilKategori(sb: SupabaseClient, id: string[], tabel: string) {
   const peta = new Map<string, string>();
   for (let i = 0; i < id.length; i += POTONG) {
-    const { data, error } = await sb.from("pemeliharaan_jaringan_daftar").select("id,kategori_label").in("id", id.slice(i, i + POTONG));
+    const { data, error } = await sb.from(tabel).select("id,kategori_label").in("id", id.slice(i, i + POTONG));
     if (error) throw new Error(error.message);
     for (const r of data ?? []) if (r.kategori_label) peta.set(r.id, r.kategori_label);
   }
@@ -50,10 +82,17 @@ export interface DataPro {
 async function lengkapi(sb: SupabaseClient, rows: Record<string, unknown>[], berWo: boolean): Promise<DataPro> {
   const kolom = await sb.from("pro_ntb_jenis").select("kunci,jenis_pekerjaan,nama_tim");
   if (kolom.error) throw new Error(`Kolom per jenis gagal dibaca: ${kolom.error.message}`);
-  // sumber_id Pemeliharaan Jaringan = catatannya; baris WO tugas manual tidak punya.
-  const idKategori = rows.filter((r) => r.kunci === JENIS_DARI_KATEGORI && r.sumber === "pemeliharaan_jaringan" && r.sumber_id)
-    .map((r) => String(r.sumber_id));
-  const kategori = await ambilKategori(sb, idKategori);
+  // sumber_id Pemeliharaan Jaringan / PDKB = catatannya; baris WO tugas manual
+  // tidak punya. Peta dipisah per sumber: PDKB pindahan memakai id yang sama
+  // dengan catatan aslinya di Pemeliharaan Jaringan.
+  const idDari = (sumber: string) =>
+    rows.filter((r) => r.kunci === JENIS_DARI_KATEGORI && r.sumber === sumber && r.sumber_id).map((r) => String(r.sumber_id));
+  const [katPj, katPdkb] = await Promise.all([
+    ambilKategori(sb, idDari("pemeliharaan_jaringan"), "pemeliharaan_jaringan_daftar"),
+    ambilKategori(sb, idDari(SUMBER_PDKB), "pdkb_pekerjaan_daftar"),
+  ]);
+  const kategoriDari = (r: Record<string, unknown>) =>
+    r.sumber_id ? ((r.sumber === SUMBER_PDKB ? katPdkb : katPj).get(String(r.sumber_id)) ?? null) : null;
   const angka = (v: unknown) => (v === null || v === undefined ? null : Number(v));
   const item: ItemPro[] = rows.map((r) => ({
     tgl: r.tgl as string,
@@ -66,7 +105,7 @@ async function lengkapi(sb: SupabaseClient, rows: Record<string, unknown>[], ber
     waktu: r.waktu ? String(r.waktu).slice(0, 5) : null,
     km: angka(r.km),
     disetujui: !!r.disetujui,
-    kategori: r.sumber_id ? kategori.get(String(r.sumber_id)) ?? null : null,
+    kategori: kategoriDari(r),
     sumber: (r.sumber as string | null) ?? null,
     sumberId: r.sumber_id ? String(r.sumber_id) : null,
     ...(berWo ? {
@@ -86,10 +125,13 @@ async function lengkapi(sb: SupabaseClient, rows: Record<string, unknown>[], ber
 export async function ambilDataPro(sb: SupabaseClient, ulp: string, dari: string, sampai: string): Promise<DataPro> {
   // Diurutkan pada kunci unik: tanpa itu halaman 1.000-an berikutnya bisa
   // dobel / melompati baris (sebulan semua ULP > 1.000 baris, 27 Okt 2026).
-  const rows = await fetchAllRows<Record<string, unknown>>(() =>
-    sb.rpc("realisasi_rentang", { p_ulp: ulp, p_dari: dari, p_sampai: sampai }).order("tgl").order("sumber").order("sumber_id"),
-  );
-  return lengkapi(sb, rows, false);
+  const [rows, pdkb] = await Promise.all([
+    fetchAllRows<Record<string, unknown>>(() =>
+      sb.rpc("realisasi_rentang", { p_ulp: ulp, p_dari: dari, p_sampai: sampai }).order("tgl").order("sumber").order("sumber_id"),
+    ),
+    ambilPerisaiPdkb(sb, ulp, dari, sampai),
+  ]);
+  return lengkapi(sb, [...rows, ...pdkb], false);
 }
 
 /** Baris WO + realisasi sebulan satu ULP (`pro_ntb_baris`), bulan "YYYY-MM". */
