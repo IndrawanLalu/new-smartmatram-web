@@ -11,6 +11,7 @@ import { fotoKecil } from "@/lib/fotoKecil";
 import type { BarisInspeksiGardu, TemuanGardu } from "../_hooks/useInspeksiGardu";
 import type { ItemIsian, JawabanIsian } from "../_hooks/useIsianIgardu";
 import IsianInspeksiGardu from "./IsianInspeksiGardu";
+import UsulanTitikIgardu from "./UsulanTitikIgardu";
 import { NADA_PRIORITAS, tanggal } from "./TabelInspeksiGardu";
 
 /**
@@ -30,6 +31,7 @@ interface Props {
   onKembalikan: (id: string, alasan: string, oleh: string) => Promise<void>;
   onBatalkan: (id: string, alasan: string, oleh: string) => Promise<void>;
   onSelesaikanTemuan: (id: string, catatan: string, oleh: string) => Promise<void>;
+  onPutuskanTitik: (id: string, idUsulan: string, setuju: boolean, alasan: string, oleh: string) => Promise<void>;
 }
 
 function Foto({ url, label }: { url: string; label: string }) {
@@ -41,7 +43,7 @@ function Foto({ url, label }: { url: string; label: string }) {
   );
 }
 
-export default function DetailInspeksiGardu({ b, oleh, temuanDari, katalog, jawabanDari, onTutup, onVerifikasi, onKembalikan, onBatalkan, onSelesaikanTemuan }: Props) {
+export default function DetailInspeksiGardu({ b, oleh, temuanDari, katalog, jawabanDari, onTutup, onVerifikasi, onKembalikan, onBatalkan, onSelesaikanTemuan, onPutuskanTitik }: Props) {
   const toast = useToast();
   const [temuan, setTemuan] = useState<TemuanGardu[] | null>(null);
   const [sibuk, setSibuk] = useState(false);
@@ -112,9 +114,11 @@ export default function DetailInspeksiGardu({ b, oleh, temuanDari, katalog, jawa
           </p>
         )}
         {b.tertahan && (
-          <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
-            Regu mengusulkan titik gardu baru — belum dihitung realisasi sampai usulannya diputuskan di Master Gardu.
-          </p>
+          <UsulanTitikIgardu
+            inspeksiId={b.id}
+            garduKode={b.garduKode}
+            onPutuskan={(idUsulan, setuju, alasan) => onPutuskanTitik(b.id, idUsulan, setuju, alasan, oleh)}
+          />
         )}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">

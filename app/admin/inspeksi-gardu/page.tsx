@@ -142,6 +142,7 @@ export default function InspeksiGarduPage() {
           onKembalikan={o.kembalikan}
           onBatalkan={o.batalkan}
           onSelesaikanTemuan={o.selesaikanTemuan}
+          onPutuskanTitik={o.putuskanTitik}
         />
       )}
     </div>

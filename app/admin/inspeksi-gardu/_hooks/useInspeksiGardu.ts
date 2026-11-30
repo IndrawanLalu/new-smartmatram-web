@@ -239,6 +239,9 @@ export function useInspeksiGardu(user: CurrentUser) {
     rpc("kembalikan_inspeksi_gardu", { p_id: id, p_alasan: alasan, p_oleh: oleh }, id);
   const batalkan = (id: string, alasan: string, oleh: string) =>
     rpc("batalkan_inspeksi_gardu", { p_id: id, p_alasan: alasan, p_oleh: oleh }, id);
+  /** Usulan titik gardu dari kunjungan ini — setelah diputuskan barisnya tidak tertahan lagi. */
+  const putuskanTitik = (id: string, idUsulan: string, setuju: boolean, alasan: string, oleh: string) =>
+    rpc("putuskan_usulan", { p_id: idUsulan, p_setuju: setuju, p_nama: oleh, p_alasan: alasan }, id);
   const selesaikanTemuan = async (temuanId: string, catatan: string, oleh: string) => {
     const { error } = await supabaseBrowser.rpc("selesaikan_temuan_igardu", { p_temuan_id: temuanId, p_catatan: catatan, p_oleh: oleh });
     if (error) throw new Error(error.message);
@@ -256,6 +259,6 @@ export function useInspeksiGardu(user: CurrentUser) {
     semua, baris, hitung, kategori, loading, galat,
     ulp, setUlp, daftarUlp, bulan, setBulan, tahun, setTahun, daftarTahun,
     tier, setTier, status, setStatus, cari, setCari,
-    muat, temuanDari, verifikasi, kembalikan, batalkan, selesaikanTemuan, simpanKategori,
+    muat, temuanDari, verifikasi, kembalikan, batalkan, selesaikanTemuan, putuskanTitik, simpanKategori,
   };
 }
