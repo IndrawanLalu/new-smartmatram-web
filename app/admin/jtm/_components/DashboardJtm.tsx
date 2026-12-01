@@ -1,5 +1,6 @@
 "use client";
 
+import KalenderPekerjaan, { type PilihanKalender } from "@/app/admin/_components/kalender/KalenderPekerjaan";
 import { Clock, Network, Ruler, TowerControl, TreePine, TriangleAlert } from "lucide-react";
 import StatTile from "@/app/admin/_components/StatTile";
 import TrenBulananArsir from "@/app/admin/_components/TrenBulananArsir";
@@ -14,7 +15,13 @@ import { useDashboardJtm } from "../_hooks/useDashboardJtm";
 
 const angkaKm = (v: number) => `${v.toLocaleString("id-ID", { maximumFractionDigits: 2 })} km`;
 
-export default function DashboardJtm({ ulp, tahun }: { ulp: string; tahun: number }) {
+interface Props {
+  ulp: string;
+  tahun: number;
+  onSusun: (v: PilihanKalender) => void;
+}
+
+export default function DashboardJtm({ ulp, tahun, onSusun }: Props) {
   const d = useDashboardJtm(ulp, tahun);
 
   if (d.galat) {
@@ -92,6 +99,8 @@ export default function DashboardJtm({ ulp, tahun }: { ulp: string; tahun: numbe
           kosong="Tidak ada tiang rawan ROW."
         />
       </div>
+
+      <KalenderPekerjaan jenis={["jtm", "jtm2"]} ulp={ulp} tahun={tahun} onSusun={onSusun} />
     </div>
   );
 }

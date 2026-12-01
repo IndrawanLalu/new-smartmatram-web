@@ -4,19 +4,19 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 
 /**
- * Kalender rabas per penyulang / segmen (scripts/perabasan-kalender.sql +
- * kalender-perabasan-sumber.sql). Satu panggilan RPC; dikelompokkan di sini.
- *
- * Dirabas = segmen DIVERIFIKASI, bulan = tanggal mulai dirabas. Usulan WO
- * bulan terpilih = segmen yang sudah lewat siklus rabas ULP-nya (bawaan 2
- * bulan), tidak sedang dipegang WO, dan tidak dalam masa garansi.
+ * Kalender pekerjaan per penyulang (rencana-kalender-pekerjaan.md). Satu
+ * panggilan RPC; dikelompokkan di sini. Bentuk JSON-nya sama untuk semua jenis:
+ *   perabasan  → perabasan_kalender (dirabas = DIVERIFIKASI, bulan mulai rabas)
+ *   jtm/jtm2/jtr → kalender_pekerjaan (dikerjakan = bulan DIKIRIM, sama Rekap Kinerja)
+ * Usulan WO bulan terpilih = objek yang sudah lewat siklus ULP-nya (diatur
+ * manual per ULP), tidak sedang dipegang WO, dan tidak dalam masa garansi.
  *
  * Satu baris = penyulang × SUMBER segmen. Jalur yang sama bisa tercatat dari
  * penitikan dan dari impor/tempelan; menjumlah km-nya membuat penyulang yang
  * sudah dirabas tampil 50%.
  */
 
-export const SIKLUS_BAWAAN = 2;
+export type KunciKalender = "perabasan" | "jtm" | "jtm2" | "jtr";
 
 export interface SegmenKalender {
   id: string;
@@ -24,14 +24,15 @@ export interface SegmenKalender {
   penyulang: string;
   nama: string;
   km: number | null;
-  sumber: string;
+  /** null = objek bukan segmen (gardu JTR). */
+  sumber: string | null;
   /** Jumlah tiang yang sudah dititik di segmen ini. */
   tiang: number;
   /** Panjang = angka ketikan, belum dari titik. */
   ketik: boolean;
   terakhir: string | null;
   terakhir_regu: string | null;
-  /** Bulan (1–12) tahun terpilih segmen ini dirabas (diverifikasi). */
+  /** Bulan (1–12) tahun terpilih objek ini dikerjakan (nama kunci JSON dari perabasan). */
   rabas: number[];
   /** Bulan WO tahun terpilih yang belum diverifikasi. */
   wo: number[];
@@ -45,7 +46,7 @@ export interface PenyulangKalender {
   kunci: string;
   ulp: string;
   penyulang: string;
-  sumber: string;
+  sumber: string | null;
   /** Penyulang ini juga punya segmen dari sumber lain. */
   campur: boolean;
   km: number;
@@ -72,38 +73,49 @@ export interface Padanan {
   oleh: string | null;
 }
 
-interface Jawab { bulan_wo: string; siklus: Record<string, number>; padanan: Padanan[]; segmen: Omit<SegmenKalender, "usulan">[] }
+interface Jawab {
+  bulan_wo: string;
+  /** Siklus bila ULP belum mengatur (perabasan_kalender belum mengirimnya → 2). */
+  bawaan?: number;
+  siklus: Record<string, number>;
+  padanan: Padanan[];
+  segmen: Omit<SegmenKalender, "usulan">[];
+}
 
 const angkaBulan = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
 const bulat = (v: number) => Math.round(v * 100) / 100;
 
 /** bulanWo = "YYYY-MM-01". */
-export function useKalenderPerabasan(ulp: string, tahun: number, bulanWo: string) {
+export function useKalenderPekerjaan(jenis: KunciKalender, ulp: string, tahun: number, bulanWo: string) {
   const [nonce, setNonce] = useState(0);
-  const kunci = `${ulp}|${tahun}|${bulanWo}`;
+  const kunci = `${jenis}|${ulp}|${tahun}|${bulanWo}`;
   // Jawaban dicap kunci permintaannya: ganti bulan → jawaban lama tidak
   // tampil sebagai usulan bulan yang baru.
   const [hasil, setHasil] = useState<{ kunci: string; jawab: Jawab | null; galat: string | null } | null>(null);
 
   useEffect(() => {
     let hidup = true;
-    supabaseBrowser.rpc("perabasan_kalender", { p_ulp: ulp, p_tahun: tahun, p_bulan_wo: bulanWo }).then(({ data, error }) => {
+    const arg = { p_ulp: ulp, p_tahun: tahun, p_bulan_wo: bulanWo };
+    const panggil = jenis === "perabasan"
+      ? supabaseBrowser.rpc("perabasan_kalender", arg)
+      : supabaseBrowser.rpc("kalender_pekerjaan", { ...arg, p_kunci: jenis });
+    panggil.then(({ data, error }) => {
       if (hidup) setHasil({ kunci, jawab: error ? null : (data as Jawab), galat: error?.message ?? null });
     });
     return () => { hidup = false; };
-  }, [kunci, ulp, tahun, bulanWo, nonce]);
+  }, [kunci, jenis, ulp, tahun, bulanWo, nonce]);
 
   const segar = hasil?.kunci === kunci ? hasil : null;
   const jawab = segar?.jawab ?? null;
   const galat = segar?.galat ?? null;
 
-  const siklusUlp = useCallback((u: string) => jawab?.siklus[u] ?? SIKLUS_BAWAAN, [jawab]);
+  const siklusUlp = useCallback((u: string) => jawab?.siklus[u] ?? jawab?.bawaan ?? 2, [jawab]);
 
   const penyulang = useMemo<PenyulangKalender[]>(() => {
     if (!jawab) return [];
     const tujuan = angkaBulan(jawab.bulan_wo);
     const kelompok = new Map<string, PenyulangKalender>();
-    const sumberPenyulang = new Map<string, Set<string>>();
+    const sumberPenyulang = new Map<string, Set<string | null>>();
     for (const s0 of jawab.segmen) {
       const usulan = !s0.wo_aktif && !s0.garansi_sampai &&
         (!s0.terakhir || tujuan - angkaBulan(s0.terakhir) >= siklusUlp(s0.ulp));
@@ -144,7 +156,7 @@ export function useKalenderPerabasan(ulp: string, tahun: number, bulanWo: string
     setNonce((n) => n + 1);
   };
   const simpanSiklus = (u: string, bulan: number, oleh: string) =>
-    jalankan("simpan_perabasan_siklus", { p_ulp: u, p_bulan: bulan, p_oleh: oleh });
+    jalankan("simpan_siklus_pekerjaan", { p_kunci: jenis, p_ulp: u, p_bulan: bulan, p_oleh: oleh });
   const padankan = (lama: string, baru: string[], oleh: string) =>
     jalankan("padankan_segmen", { p_lama: lama, p_baru: baru, p_oleh: oleh });
   const batalkanPadanan = (lama: string, oleh: string) =>

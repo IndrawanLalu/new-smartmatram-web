@@ -16,7 +16,8 @@ import ImporTiang from "./_components/ImporTiang";
 import PengaturanJtm from "./_components/PengaturanJtm";
 import TiangNormal from "./_components/TiangNormal";
 import DaftarTiang from "./_components/DaftarTiang";
-import WoInspeksi from "@/app/admin/_components/WoInspeksi";
+import WoInspeksi, { type AwalInspeksi } from "@/app/admin/_components/WoInspeksi";
+import type { PilihanKalender } from "@/app/admin/_components/kalender/KalenderPekerjaan";
 import IsiKepala from "@/app/admin/_kit/IsiKepala";
 import TabPil from "@/app/admin/_kit/TabPil";
 import IsiTopbar from "@/app/admin/_kit/IsiTopbar";
@@ -50,7 +51,14 @@ type TabKey = (typeof TABS)[number]["key"];
 
 export default function JtmPage() {
   const user = useCurrentUser();
-  const [tab, setTab] = useState<TabKey>("daftar");
+  const [tab, setTabMentah] = useState<TabKey>("daftar");
+  /** Dari kalender di Dashboard → tab WO, Susun WO terisi (rencana-kalender-pekerjaan.md K3). */
+  const [susunAwal, setSusunAwal] = useState<AwalInspeksi | null>(null);
+  const setTab = (k: TabKey) => { setTabMentah(k); setSusunAwal(null); };
+  const keSusun = (v: PilihanKalender) => {
+    setTabMentah("wo");
+    setSusunAwal({ ulp: v.ulp, segmen: v.segmen, bulan: v.bulan, tier: v.jenis === "jtm2" ? "2" : "1", kunci: `kal-${Date.now()}` });
+  };
   // Dibuka dari peta (/admin/jtm?inspeksi=<id>): modal rinciannya langsung terbuka.
   const sp = useSearchParams();
   const [idDetail, setIdDetail] = useState<string | null>(() => sp.get("inspeksi"));
@@ -144,9 +152,9 @@ export default function JtmPage() {
         </>
       )}
 
-      {tab === "dashboard" && <DashboardJtm key={`${o.ulp}-${o.tahun}`} ulp={o.ulp} tahun={o.tahun} />}
+      {tab === "dashboard" && <DashboardJtm key={`${o.ulp}-${o.tahun}`} ulp={o.ulp} tahun={o.tahun} onSusun={keSusun} />}
       {tab === "temuan" && <TemuanJtm key={o.ulp} ulp={o.ulp} oleh={user.name || user.email || ""} />}
-      {tab === "wo" && <WoInspeksi user={user} jenis="JTM" />}
+      {tab === "wo" && <WoInspeksi key={susunAwal?.kunci ?? "wo"} user={user} jenis="JTM" awal={susunAwal} />}
       {tab === "peta" && (
         <div className="flex-1 min-h-0">
           <PetaJtm user={user} />

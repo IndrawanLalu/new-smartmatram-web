@@ -3,7 +3,7 @@
 import { Fragment } from "react";
 import { ChevronDown, ChevronRight, TriangleAlert } from "lucide-react";
 import { labelSumber } from "@/lib/sumberSegmen";
-import type { PenyulangKalender, SegmenKalender } from "../_hooks/useKalenderPerabasan";
+import type { PenyulangKalender, SegmenKalender } from "@/app/admin/_hooks/useKalenderPekerjaan";
 
 const TD = "px-2 py-1.5 border-b border-line";
 const SEL = "inline-flex min-w-9 justify-center rounded px-1 py-0.5 font-semibold";
@@ -14,7 +14,7 @@ export const tglPendek = (iso: string | null) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "2-digit" }) : "Belum tercatat";
 export const km = (v: number) => v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-/** Warna sel menurut % km dirabas — angka tetap ditulis, warna bukan satu-satunya pembawa arti. */
+/** Warna sel menurut % km dikerjakan — angka tetap ditulis, warna bukan satu-satunya pembawa arti. */
 const nadaPersen = (p: number) =>
   p >= 100 ? "bg-emerald-600 text-white" : p >= 50 ? "bg-emerald-300 text-emerald-950" : "bg-emerald-100 text-emerald-900";
 
@@ -34,6 +34,8 @@ interface Props {
   onTukar: () => void;
   tampilUlp: boolean;
   tampilSumber: boolean;
+  /** Singkatan satuan di kolom usulan — "seg" / "gardu". */
+  satuan: string;
   /** null = baris ini tidak bisa dipilih (bukan hak, atau ULP lain sedang dipilih). */
   pilih: Set<string> | null;
   onPilih: (id: string[], aktif: boolean) => void;
@@ -41,7 +43,7 @@ interface Props {
   onPadankan?: () => void;
 }
 
-export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSumber, pilih, onPilih, onPadankan }: Props) {
+export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSumber, satuan, pilih, onPilih, onPadankan }: Props) {
   const Panah = terbuka ? ChevronDown : ChevronRight;
   const idUsulan = p.usulan.map((s) => s.id);
   const nUsulanDipilih = pilih ? idUsulan.filter((id) => pilih.has(id)).length : 0;
@@ -57,7 +59,7 @@ export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSu
               ref={(el) => { if (el) el.indeterminate = nUsulanDipilih > 0 && !semua; }}
               onChange={() => onPilih(idUsulan, !semua)}
               className="accent-navy-600"
-              aria-label={`Pilih ${idUsulan.length} segmen usulan ${p.penyulang}`}
+              aria-label={`Pilih ${idUsulan.length} usulan ${p.penyulang}`}
             />
           )}
         </td>
@@ -79,7 +81,7 @@ export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSu
         {p.persen.map((x, i) => <td key={i} className={`${TD} text-center`}><SelPenyulang persen={x} adaWo={p.adaWo[i]} /></td>)}
         <td className={`${TD} whitespace-nowrap text-ink-soft`}>{tglPendek(p.terakhir)}</td>
         <td className={`${TD} text-right whitespace-nowrap tabular-nums ${idUsulan.length > 0 ? "font-semibold text-attention" : "text-ink-muted"}`}>
-          {idUsulan.length > 0 ? `${idUsulan.length} seg · ${km(p.usulanKm)} km` : "—"}
+          {idUsulan.length > 0 ? `${idUsulan.length} ${satuan} · ${km(p.usulanKm)} km` : "—"}
         </td>
       </tr>
       {terbuka && p.segmen.map((s) => (
@@ -87,7 +89,7 @@ export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSu
           <td className={`${TD} text-center`}>
             {pilih && !s.wo_aktif && (
               <input type="checkbox" checked={pilih.has(s.id)} onChange={(e) => onPilih([s.id], e.target.checked)}
-                className="accent-navy-600" aria-label={`Pilih segmen ${s.nama}`} />
+                className="accent-navy-600" aria-label={`Pilih ${s.nama}`} />
             )}
           </td>
           <td className={`${TD} pl-8 text-ink-soft`}>

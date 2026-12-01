@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Ban, ChevronLeft, ChevronRight, Loader2, MapPin, Plane, PlusCircle, Undo2 } from "lucide-react";
-import SusunWoSegmen, { type IstilahWo } from "@/app/admin/_components/SusunWoSegmen";
+import SusunWoSegmen, { type IstilahWo, type SusunAwal } from "@/app/admin/_components/SusunWoSegmen";
 import BatalkanModal from "@/app/admin/_components/BatalkanModal";
 import { BTN_GHOST, CARD, CHIP, CHIP_OFF, CHIP_ON, EYEBROW, FIELD } from "@/app/admin/_ui";
 import { canSeeAllUnits, UNITS, type CurrentUser } from "@/lib/roles";
@@ -87,7 +87,16 @@ const tahap = (x: ItemWoInspeksi) => {
   }
 };
 
-export default function WoInspeksi({ user, jenis }: { user: CurrentUser; jenis: JenisWoInspeksi }) {
+/** Dibuka dari kalender (Dashboard): Susun WO tier itu dengan pilihan & bulan terisi. */
+export type AwalInspeksi = SusunAwal & { tier: TierWo };
+
+interface Props {
+  user: CurrentUser;
+  jenis: JenisWoInspeksi;
+  awal?: AwalInspeksi | null;
+}
+
+export default function WoInspeksi({ user, jenis, awal = null }: Props) {
   const bolehSemua = canSeeAllUnits(user.role);
   // Akun ULP tanpa unit tercatat tidak boleh jatuh ke "semua ULP".
   const w = useWoInspeksi(jenis, bolehSemua ? null : (user.unit ?? "-").toUpperCase());
@@ -104,7 +113,9 @@ export default function WoInspeksi({ user, jenis }: { user: CurrentUser; jenis: 
   const [batalWo, setBatalWo] = useState<{ id: string; nama: string } | null>(null);
   const jtm = jenis === "JTM";
   /** Tier WO yang sedang disusun — kosong sampai admin memilih (JTR selalu 1). */
-  const [tierSusun, setTierSusun] = useState<TierWo | null>(jtm ? null : "1");
+  const [tierSusun, setTierSusun] = useState<TierWo | null>(awal?.tier ?? (jtm ? null : "1"));
+  /** Pilihan dari kalender — dilepas begitu admin mengganti tier/WO tujuan. */
+  const [awalSusun, setAwalSusun] = useState(awal);
   /** Mode "Tier 2 + titik" untuk WO yang sedang disusun. */
   const [titikSusun, setTitikSusun] = useState(false);
   /** Mode "Tier 1 + drone" untuk WO yang sedang disusun. */
@@ -122,7 +133,7 @@ export default function WoInspeksi({ user, jenis }: { user: CurrentUser; jenis: 
   const [halWo, setHalWo] = useState(1);
   /** Tiga tampilan bertab (26 Okt 2026): dulu satu halaman panjang, Daftar WO
    *  terkubur di bawah daftar segmen Susun WO. */
-  const [tampilan, setTampilan] = useState<"daftar" | "susun" | "berjalan">("daftar");
+  const [tampilan, setTampilan] = useState<"daftar" | "susun" | "berjalan">(awal ? "susun" : "daftar");
   const atasRef = useRef<HTMLDivElement>(null);
 
   // WO Tier 2 hanya untuk segmen yang sudah dititik Tier 1 (Diverifikasi) —
@@ -170,6 +181,7 @@ export default function WoInspeksi({ user, jenis }: { user: CurrentUser; jenis: 
     setTitikSusun(x.titik);
     setDroneSusun(x.drone);
     setWoAwal({ id: x.wo_id, ulp: x.ulp });
+    setAwalSusun(null);
     setTampilan("susun");
     atasRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -177,6 +189,7 @@ export default function WoInspeksi({ user, jenis }: { user: CurrentUser; jenis: 
   const keDaftar = <T,>(h: T) => {
     if (h) {
       setWoAwal(null);
+      setAwalSusun(null);
       setTampilan("daftar");
     }
     return h;
@@ -256,7 +269,7 @@ export default function WoInspeksi({ user, jenis }: { user: CurrentUser; jenis: 
               aria-selected={tampilan === k}
               onClick={() => {
                 setTampilan(k);
-                if (k !== "susun") setWoAwal(null);
+                if (k !== "susun") { setWoAwal(null); setAwalSusun(null); }
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-2.5 -mb-px border-b-2 text-[13px] font-semibold transition-colors ${
                 tampilan === k ? "border-brand-600 text-brand-700" : "border-transparent text-ink-soft hover:text-ink"
@@ -318,6 +331,7 @@ export default function WoInspeksi({ user, jenis }: { user: CurrentUser; jenis: 
                 setTitikSusun(p.titik);
                 setDroneSusun(!!p.drone);
                 setWoAwal(null);
+                setAwalSusun(null);
               }}
               disabled={!!woAwal}
               className={`${CHIP} ${modeIni(p) ? CHIP_ON : CHIP_OFF} disabled:opacity-40`}
@@ -338,7 +352,7 @@ export default function WoInspeksi({ user, jenis }: { user: CurrentUser; jenis: 
       {tampilan === "susun" && (tierSusun ? (
         <SusunWoSegmen
           // Ganti tier / WO tujuan = mulai susunan baru: centang tier lain tidak terbawa.
-          key={`${tierSusun}-${titikSusun}-${droneSusun}-${woAwal?.id ?? "baru"}`}
+          key={`${tierSusun}-${titikSusun}-${droneSusun}-${woAwal?.id ?? awalSusun?.kunci ?? "baru"}`}
           user={user}
           istilah={
             jtm
@@ -354,6 +368,7 @@ export default function WoInspeksi({ user, jenis }: { user: CurrentUser; jenis: 
           terkunci={terkunci}
           regu={w.regu}
           woAwal={woAwal}
+          awal={awalSusun}
           woTerbuka={w.wo
             .filter((x) => x.status === "Terbit" && x.tier === tierSusun && x.titik === titikSusun && x.drone === droneSusun)
             .map((x) => ({ wo_id: x.wo_id, ulp: x.ulp, nama: x.nama, tgl_wo: x.tgl_wo, target_km: x.target_km, item: x.item, rencana_km: x.rencana_km }))}

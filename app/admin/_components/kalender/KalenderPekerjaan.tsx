@@ -7,24 +7,33 @@ import { useToast } from "@/app/admin/_components/Toast";
 import { bulanWoBawaan } from "@/app/admin/_components/SusunWoSegmen";
 import { BTN_PRIMARY, CARD, CHIP, CHIP_OFF, CHIP_ON, FIELD, PANEL_HEAD } from "@/app/admin/_ui";
 import { LABEL_SUMBER, labelSumber } from "@/lib/sumberSegmen";
-import { useKalenderPerabasan } from "../_hooks/useKalenderPerabasan";
+import { useKalenderPekerjaan, type KunciKalender } from "@/app/admin/_hooks/useKalenderPekerjaan";
 import BarisKalender, { km } from "./BarisKalender";
 import PadankanModal from "./PadankanModal";
 
 /**
- * Kalender rabas per penyulang (11 Nov 2026): bulan apa penyulang/segmen itu
- * dirabas, supaya admin tidak lupa me-WO-kan penyulang. Sel penyulang = % km
- * yang dirabas bulan itu; klik penyulang untuk melihat segmennya.
+ * Kalender pekerjaan per penyulang (rencana-kalender-pekerjaan.md): bulan apa
+ * penyulang/objeknya dikerjakan, supaya admin tidak lupa me-WO-kan. Sel
+ * penyulang = % km yang dikerjakan bulan itu; klik penyulang untuk objeknya.
  *
- * K1 (1 Des 2026, rencana-kalender-pekerjaan.md): satu baris per penyulang ×
- * sumber segmen, saringan sumber, dan centang → Susun WO. Kalender hanya
- * MEMILIH; WO tetap terbit lewat Susun WO beserta semua penjaganya.
+ * K1: satu baris per penyulang × sumber segmen, centang → Susun WO. Kalender
+ * hanya MEMILIH; WO tetap terbit lewat Susun WO beserta semua penjaganya.
+ * K3: dipakai Perabasan, Inspeksi JTM Tier 1/2, Inspeksi JTR. Siklus diatur
+ * MANUAL per ULP (UP3 semua ULP, admin ULP sendiri), 1–24 bulan.
  */
 
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const BULAN_PANJANG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const TH = "px-2 py-2 text-[11px] font-semibold text-ink-soft border-b border-line whitespace-nowrap";
 const URUT_SUMBER = Object.keys(LABEL_SUMBER);
+const PILIHAN_SIKLUS = Array.from({ length: 24 }, (_, i) => i + 1);
+
+const ISTILAH: Record<KunciKalender, { label: string; judul: string; kerja: string; siklus: string; satuan: string }> = {
+  perabasan: { label: "Perabasan", judul: "Kalender perabasan", kerja: "dirabas", siklus: "Siklus rabas", satuan: "segmen" },
+  jtm: { label: "Tier 1", judul: "Kalender inspeksi JTM Tier 1", kerja: "diinspeksi", siklus: "Siklus Tier 1", satuan: "segmen" },
+  jtm2: { label: "Tier 2", judul: "Kalender inspeksi JTM Tier 2", kerja: "diinspeksi", siklus: "Siklus Tier 2", satuan: "segmen" },
+  jtr: { label: "JTR", judul: "Kalender inspeksi JTR", kerja: "diinspeksi", siklus: "Siklus JTR", satuan: "gardu" },
+};
 
 const namaBulan = (ym: string) => `${BULAN_PANJANG[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 /** Pilihan bulan usulan: bulan ini dan bulan depan ("YYYY-MM"). */
@@ -34,31 +43,45 @@ function duaBulan() {
   return [ym(d), ym(new Date(d.getFullYear(), d.getMonth() + 1, 1))];
 }
 
-interface Props {
+export interface PilihanKalender {
+  jenis: KunciKalender;
   ulp: string;
-  tahun: number;
-  onSusun: (v: { ulp: string; segmen: string[]; bulan: string }) => void;
+  segmen: string[];
+  /** "YYYY-MM" */
+  bulan: string;
 }
 
-export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
+interface Props {
+  /** Lebih dari satu = chip pilihan (JTM: Tier 1 / Tier 2). */
+  jenis: KunciKalender[];
+  ulp: string;
+  tahun: number;
+  onSusun: (v: PilihanKalender) => void;
+}
+
+export default function KalenderPekerjaan({ jenis: daftarJenis, ulp, tahun, onSusun }: Props) {
   const user = useCurrentUser();
   const toast = useToast();
+  const [jenis, setJenis] = useState(daftarJenis[0]);
   const [bulanWo, setBulanWo] = useState(bulanWoBawaan);
-  const d = useKalenderPerabasan(ulp, tahun, `${bulanWo}-01`);
+  const d = useKalenderPekerjaan(jenis, ulp, tahun, `${bulanWo}-01`);
   const [buka, setBuka] = useState<Set<string>>(new Set());
   const [hanyaUsulan, setHanyaUsulan] = useState(false);
-  const [sumber, setSumber] = useState("");
+  const [sumber, setSumber] = useState<string | null>("");
   const [pilih, setPilih] = useState<Set<string>>(new Set());
   /** "ULP|PENYULANG" yang modal Padankan-nya terbuka. */
   const [padan, setPadan] = useState<string | null>(null);
+  const ist = ISTILAH[jenis];
+  const segmenan = ist.satuan === "segmen";
 
   const daftarUlp = useMemo(() => [...new Set(d.penyulang.map((p) => p.ulp))].sort(), [d.penyulang]);
   const hitungSumber = useMemo(() => {
-    const n = new Map<string, number>();
+    const n = new Map<string | null, number>();
     for (const p of d.penyulang) n.set(p.sumber, (n.get(p.sumber) ?? 0) + p.segmen.length);
-    return [...n].sort((a, b) => URUT_SUMBER.indexOf(a[0]) - URUT_SUMBER.indexOf(b[0]));
+    return [...n].sort((a, b) => URUT_SUMBER.indexOf(a[0] ?? "") - URUT_SUMBER.indexOf(b[0] ?? ""));
   }, [d.penyulang]);
-  const sesuai = useMemo(() => d.penyulang.filter((p) => !sumber || p.sumber === sumber), [d.penyulang, sumber]);
+  const banyakSumber = hitungSumber.length > 1;
+  const sesuai = useMemo(() => d.penyulang.filter((p) => sumber === "" || p.sumber === sumber), [d.penyulang, sumber]);
   const tampil = useMemo(
     () => (hanyaUsulan ? sesuai.filter((p) => p.usulan.length > 0).sort((a, b) => b.usulanKm - a.usulanKm) : sesuai),
     [sesuai, hanyaUsulan],
@@ -82,32 +105,40 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
   const ubahPilih = (id: string[], aktif: boolean) =>
     setPilih((p) => { const n = new Set(p); for (const x of id) { if (aktif) n.add(x); else n.delete(x); } return n; });
   const tukar = (k: string) => setBuka((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  // Ganti jenis = objek lain sama sekali: pilihan & saringan sumber mulai baru.
+  const gantiJenis = (j: KunciKalender) => { setJenis(j); setPilih(new Set()); setSumber(""); };
 
-  const ubahSiklus = async (u: string, bulan: number) => {
-    try {
-      await d.simpanSiklus(u, bulan, oleh);
-      toast.success(`Siklus rabas ${u}: ${bulan} bulan`);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan siklus");
-    }
-  };
+  const ubahSiklus = (u: string, bulan: number) =>
+    void aksi(() => d.simpanSiklus(u, bulan, oleh), `${ist.siklus} ${u}: ${bulan} bulan`);
 
   return (
     <>
     <div className={`${CARD} overflow-hidden`}>
       <div className={PANEL_HEAD}>
         <CalendarDays size={14} className="text-white/80" />
-        <span className="text-white font-semibold text-xs">Kalender perabasan per penyulang · {tahun}</span>
+        <span className="text-white font-semibold text-xs">{ist.judul} per penyulang · {tahun}</span>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-line">
-        <button onClick={() => setSumber("")} className={`${CHIP} ${!sumber ? CHIP_ON : CHIP_OFF}`}>Semua sumber</button>
-        {hitungSumber.map(([k, n]) => (
-          <button key={k} onClick={() => setSumber(k)} className={`${CHIP} ${sumber === k ? CHIP_ON : CHIP_OFF}`}>
-            {labelSumber(k)} <span className="opacity-70">{n}</span>
-          </button>
-        ))}
-        <span className="mx-1 h-5 w-px bg-line" />
+        {daftarJenis.length > 1 && (
+          <>
+            {daftarJenis.map((j) => (
+              <button key={j} onClick={() => gantiJenis(j)} className={`${CHIP} ${jenis === j ? CHIP_ON : CHIP_OFF}`}>{ISTILAH[j].label}</button>
+            ))}
+            <span className="mx-1 h-5 w-px bg-line" />
+          </>
+        )}
+        {banyakSumber && (
+          <>
+            <button onClick={() => setSumber("")} className={`${CHIP} ${sumber === "" ? CHIP_ON : CHIP_OFF}`}>Semua sumber</button>
+            {hitungSumber.map(([k, n]) => (
+              <button key={k ?? "-"} onClick={() => setSumber(k)} className={`${CHIP} ${sumber === k ? CHIP_ON : CHIP_OFF}`}>
+                {labelSumber(k)} <span className="opacity-70">{n}</span>
+              </button>
+            ))}
+            <span className="mx-1 h-5 w-px bg-line" />
+          </>
+        )}
         <button onClick={() => setHanyaUsulan(false)} className={`${CHIP} ${!hanyaUsulan ? CHIP_ON : CHIP_OFF}`}>
           Semua penyulang <span className="opacity-70">{sesuai.length}</span>
         </button>
@@ -122,21 +153,21 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
         </label>
         <div className="ml-auto flex flex-wrap items-center gap-3 text-xs text-ink-soft">
           {daftarUlp.map((u) => (
-            <label key={u} className="flex items-center gap-1.5">
-              Siklus rabas {daftarUlp.length > 1 ? u : ""}
-              <select value={d.siklusUlp(u)} disabled={!bolehAtur(u)} onChange={(e) => void ubahSiklus(u, Number(e.target.value))}
-                className={`${FIELD} h-8 py-0 disabled:opacity-60`} aria-label={`Siklus rabas ${u}`}>
-                {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} bulan</option>)}
+            <label key={u} className="flex items-center gap-1.5" title="Diatur manual per ULP — UP3 semua ULP, admin ULP-nya sendiri">
+              {ist.siklus} {daftarUlp.length > 1 ? u : ""}
+              <select value={d.siklusUlp(u)} disabled={!bolehAtur(u)} onChange={(e) => ubahSiklus(u, Number(e.target.value))}
+                className={`${FIELD} h-8 py-0 disabled:opacity-60`} aria-label={`${ist.siklus} ${u}`}>
+                {PILIHAN_SIKLUS.map((n) => <option key={n} value={n}>{n} bulan</option>)}
               </select>
             </label>
           ))}
         </div>
       </div>
       <p className="px-4 pt-2 text-[11px] text-ink-muted">
-        Angka = % km yang dirabas (diverifikasi) bulan itu, dihitung per sumber segmen — km dari sumber berbeda tidak dijumlah
-        karena jalur yang sama bisa tercatat dua kali (<TriangleAlert size={10} className="inline text-amber-600" />).{" "}
-        <b className="text-amber-700">WO</b> = di-WO-kan, belum diverifikasi. Usulan = sudah lewat siklus rabas, tidak sedang di-WO,
-        dan tidak dalam masa garansi. Centang penyulang untuk memilih segmen usulannya, atau buka penyulang untuk memilih per segmen.
+        Angka = % km yang {ist.kerja} bulan itu{jenis === "perabasan" ? " (diverifikasi)" : " (dikirim regu)"}
+        {banyakSumber && <>, dihitung per sumber segmen — km dari sumber berbeda tidak dijumlah karena jalur yang sama bisa tercatat dua kali (<TriangleAlert size={10} className="inline text-amber-600" />)</>}.{" "}
+        <b className="text-amber-700">WO</b> = di-WO-kan, belum selesai. Usulan = sudah lewat siklus, tidak sedang di-WO, dan tidak
+        dalam masa garansi. Centang penyulang untuk memilih {ist.satuan} usulannya, atau buka penyulang untuk memilih per {ist.satuan}.
       </p>
 
       {d.galat ? (
@@ -152,9 +183,9 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
               <tr>
                 <th className={TH} />
                 <th className={`${TH} text-left`}>Penyulang</th>
-                <th className={`${TH} text-right`}>Segmen · km</th>
+                <th className={`${TH} text-right`}>{segmenan ? "Segmen" : "Gardu"} · km</th>
                 {BULAN.map((b) => <th key={b} className={`${TH} text-center`}>{b}</th>)}
-                <th className={`${TH} text-left`}>Terakhir dirabas</th>
+                <th className={`${TH} text-left`}>Terakhir {ist.kerja}</th>
                 <th className={`${TH} text-right`}>Usulan {namaBulan(bulanWo).split(" ")[0]}</th>
               </tr>
             </thead>
@@ -162,14 +193,14 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
               {tampil.map((p) => (
                 <BarisKalender
                   key={p.kunci} p={p} terbuka={buka.has(p.kunci)} onTukar={() => tukar(p.kunci)}
-                  tampilUlp={daftarUlp.length > 1} tampilSumber={!sumber}
+                  tampilUlp={daftarUlp.length > 1} tampilSumber={banyakSumber && sumber === ""} satuan={segmenan ? "seg" : "gardu"}
                   pilih={bolehAtur(p.ulp) && (!ulpPilih || ulpPilih === p.ulp) ? pilih : null}
                   onPilih={ubahPilih}
-                  onPadankan={bolehAtur(p.ulp) && (p.campur || adaPadanan.has(`${p.ulp}|${p.penyulang}`)) ? () => setPadan(`${p.ulp}|${p.penyulang}`) : undefined}
+                  onPadankan={segmenan && bolehAtur(p.ulp) && (p.campur || adaPadanan.has(`${p.ulp}|${p.penyulang}`)) ? () => setPadan(`${p.ulp}|${p.penyulang}`) : undefined}
                 />
               ))}
               {tampil.length === 0 && (
-                <tr><td colSpan={17} className="p-8 text-center text-ink-muted">{hanyaUsulan ? `Tidak ada penyulang yang perlu di-WO-kan ${namaBulan(bulanWo)}.` : "Tidak ada segmen aktif."}</td></tr>
+                <tr><td colSpan={17} className="p-8 text-center text-ink-muted">{hanyaUsulan ? `Tidak ada penyulang yang perlu di-WO-kan ${namaBulan(bulanWo)}.` : `Tidak ada ${ist.satuan} aktif.`}</td></tr>
               )}
             </tbody>
           </table>
@@ -183,7 +214,7 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
           penyulang={padan.slice(padan.indexOf("|") + 1)}
           segmen={d.penyulang.filter((p) => `${p.ulp}|${p.penyulang}` === padan).flatMap((p) => p.segmen)}
           padanan={d.padanan.filter((x) => `${x.ulp}|${x.penyulang}` === padan)}
-          onPadankan={(lama, baru) => aksi(() => d.padankan(lama, baru, oleh), "Segmen dipadankan — riwayat rabas diwariskan.")}
+          onPadankan={(lama, baru) => aksi(() => d.padankan(lama, baru, oleh), "Segmen dipadankan — riwayatnya diwariskan.")}
           onBatal={(lama) => aksi(() => d.batalkanPadanan(lama, oleh), "Padanan dibatalkan.")}
           onClose={() => setPadan(null)}
         />
@@ -193,11 +224,11 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
       {dipilih.length > 0 && ulpPilih && (
         <div className="sticky bottom-2 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm shadow-md">
           <span>
-            <b className="tabular-nums">{dipilih.length}</b> segmen dari {nPenyulangPilih} penyulang · <b className="tabular-nums">{km(kmPilih)}</b> km · {ulpPilih}
+            <b className="tabular-nums">{dipilih.length}</b> {ist.satuan} dari {nPenyulangPilih} penyulang · <b className="tabular-nums">{km(kmPilih)}</b> km · {ulpPilih}
           </span>
           <button onClick={() => setPilih(new Set())} className="text-xs text-ink-soft hover:text-ink">Batal pilih</button>
-          <button onClick={() => onSusun({ ulp: ulpPilih, segmen: dipilih.map((s) => s.id), bulan: bulanWo })} className={`${BTN_PRIMARY} ml-auto`}>
-            Lanjut ke Susun WO {namaBulan(bulanWo)} <ArrowRight size={15} />
+          <button onClick={() => onSusun({ jenis, ulp: ulpPilih, segmen: dipilih.map((s) => s.id), bulan: bulanWo })} className={`${BTN_PRIMARY} ml-auto`}>
+            Lanjut ke Susun WO {ist.label === "Perabasan" ? "" : `${ist.label} `}{namaBulan(bulanWo)} <ArrowRight size={15} />
           </button>
         </div>
       )}

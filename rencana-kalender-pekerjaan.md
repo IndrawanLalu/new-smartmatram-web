@@ -140,6 +140,18 @@ cukup penanda "digantikan" agar bisa dibatalkan.
 
 ### K3 — Kalender JTM Tier 1 / Tier 2 dan JTR
 
+**Status 1 Des: DIKERJAKAN, belum di-commit.** G ter-commit 3ff507f.
+SQL `scripts/kalender-pekerjaan.sql` (BELUM dijalankan): `siklus_pekerjaan` (perabasan_siklus
+dipindah → view bernama sama), `siklus_bawaan` (SEMENTARA perabasan 2 · jtm 6 · jtm2 6 · jtr 12 —
+user belum menetapkan, diatur MANUAL per ULP di kalender 1–24 bln, permintaan user "pastikan bisa
+diatur manual"), `simpan_siklus_pekerjaan` (+ pembungkus simpan_perabasan_siklus), tambalan
+`_riwayat_pekerjaan` jtm/jtm2 ikut `inspeksi_jtm_milik`, RPC `kalender_pekerjaan`. Uji PGlite lulus.
+Web: kalender dipindah ke `app/admin/_components/kalender/` (KalenderPekerjaan, BarisKalender,
+PadankanModal) + `app/admin/_hooks/useKalenderPekerjaan.ts`; Dashboard JTM (chip Tier 1/Tier 2) &
+Dashboard JTR → tab WO, `WoInspeksi` prop `awal` (tier + pilihan + bulan).
+Tier 2: kalender memuat semua segmen JTM (mode "Tier 2 + titik" boleh segmen belum dititik);
+penguncian per mode tetap di Susun WO.
+
 - RPC umum `kalender_pekerjaan(p_kunci, p_ulp, p_tahun, p_bulan_wo)` memakai
   `_riwayat_pekerjaan` (sudah seragam untuk perabasan/jtm/jtm2/jtr/hargardu/pengukuran).
   `perabasan_kalender` menjadi pembungkusnya.

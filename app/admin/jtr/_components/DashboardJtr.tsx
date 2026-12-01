@@ -1,5 +1,6 @@
 "use client";
 
+import KalenderPekerjaan, { type PilihanKalender } from "@/app/admin/_components/kalender/KalenderPekerjaan";
 import { Cable, Clock, MapPinOff, Network, Ruler, TreePine, TriangleAlert } from "lucide-react";
 import type { CurrentUser } from "@/lib/roles";
 import StatTile from "@/app/admin/_components/StatTile";
@@ -19,7 +20,14 @@ import { useDashboardJtr } from "../_hooks/useDashboardJtr";
 
 const angkaKm = (v: number) => `${v.toLocaleString("id-ID", { maximumFractionDigits: 2 })} km`;
 
-export default function DashboardJtr({ user, ulp, tahun }: { user: CurrentUser; ulp: string; tahun: number }) {
+interface Props {
+  user: CurrentUser;
+  ulp: string;
+  tahun: number;
+  onSusun: (v: PilihanKalender) => void;
+}
+
+export default function DashboardJtr({ user, ulp, tahun, onSusun }: Props) {
   const d = useDashboardJtr(ulp, tahun);
   const r = useJtrRekap(user, ulp);
 
@@ -102,6 +110,8 @@ export default function DashboardJtr({ user, ulp, tahun }: { user: CurrentUser; 
           kosong="Tidak ada tiang rawan ROW."
         />
       </div>
+
+      <KalenderPekerjaan jenis={["jtr"]} ulp={ulp} tahun={tahun} onSusun={onSusun} />
     </div>
   );
 }

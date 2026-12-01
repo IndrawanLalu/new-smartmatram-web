@@ -16,7 +16,8 @@ import JurusanKabelBelumPasti from "./_components/JurusanKabelBelumPasti";
 import TiangBaik from "./_components/TiangBaik";
 import PengaturanJtr from "./_components/PengaturanJtr";
 import TemuanJtr from "./_components/TemuanJtr";
-import WoInspeksi from "@/app/admin/_components/WoInspeksi";
+import WoInspeksi, { type AwalInspeksi } from "@/app/admin/_components/WoInspeksi";
+import type { PilihanKalender } from "@/app/admin/_components/kalender/KalenderPekerjaan";
 import PanduanModul from "@/app/admin/_components/PanduanModul";
 import IsiKepala from "@/app/admin/_kit/IsiKepala";
 import TabPil from "@/app/admin/_kit/TabPil";
@@ -60,7 +61,14 @@ type TabKey = (typeof TABS)[number]["key"];
 
 export default function JtrPage() {
   const user = useCurrentUser();
-  const [tab, setTab] = useState<TabKey>("daftar");
+  const [tab, setTabMentah] = useState<TabKey>("daftar");
+  /** Dari kalender di Dashboard → tab WO, Susun WO terisi (rencana-kalender-pekerjaan.md K3). */
+  const [susunAwal, setSusunAwal] = useState<AwalInspeksi | null>(null);
+  const setTab = (k: TabKey) => { setTabMentah(k); setSusunAwal(null); };
+  const keSusun = (v: PilihanKalender) => {
+    setTabMentah("wo");
+    setSusunAwal({ ulp: v.ulp, segmen: v.segmen, bulan: v.bulan, tier: v.jenis === "jtm2" ? "2" : "1", kunci: `kal-${Date.now()}` });
+  };
   // Dibuka dari peta (/admin/jtr?inspeksi=<id>): modal rinciannya langsung terbuka.
   const sp = useSearchParams();
   const [idDetail, setIdDetail] = useState<string | null>(() => sp.get("inspeksi"));
@@ -149,8 +157,8 @@ export default function JtrPage() {
       )}
 
       {tab === "temuan" && <TemuanJtr key={o.ulp} ulp={o.ulp} oleh={oleh} />}
-      {tab === "wo" && <WoInspeksi user={user} jenis="JTR" />}
-      {tab === "dashboard" && <DashboardJtr key={`${o.ulp}-${o.tahun}`} user={user} ulp={o.ulp} tahun={o.tahun} />}
+      {tab === "wo" && <WoInspeksi key={susunAwal?.kunci ?? "wo"} user={user} jenis="JTR" awal={susunAwal} />}
+      {tab === "dashboard" && <DashboardJtr key={`${o.ulp}-${o.tahun}`} user={user} ulp={o.ulp} tahun={o.tahun} onSusun={keSusun} />}
       {tab === "peta" && (
         <div className="flex-1 min-h-0">
           <PetaJaringan user={user} />

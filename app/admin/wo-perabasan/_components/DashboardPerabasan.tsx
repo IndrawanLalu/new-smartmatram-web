@@ -6,7 +6,7 @@ import TrenBulananArsir from "@/app/admin/_components/TrenBulananArsir";
 import DaftarBatang from "@/app/admin/_components/DaftarBatang";
 import { useDashboardPerabasan } from "../_hooks/useDashboardPerabasan";
 import WoPerRegu from "./WoPerRegu";
-import KalenderPerabasan from "./KalenderPerabasan";
+import KalenderPekerjaan, { type PilihanKalender } from "@/app/admin/_components/kalender/KalenderPekerjaan";
 
 /**
  * Dashboard ringkas Perabasan Pohon — pola sama dengan modul Kinerja
@@ -18,7 +18,7 @@ const angkaKm = (v: number) => v.toLocaleString("id-ID", { maximumFractionDigits
 interface Props {
   ulp: string;
   tahun: number;
-  onSusun: (v: { ulp: string; segmen: string[]; bulan: string }) => void;
+  onSusun: (v: PilihanKalender) => void;
 }
 
 export default function DashboardPerabasan({ ulp, tahun, onSusun }: Props) {
@@ -91,7 +91,7 @@ export default function DashboardPerabasan({ ulp, tahun, onSusun }: Props) {
       </div>
 
       <WoPerRegu ulp={ulp} tahun={tahun} />
-      <KalenderPerabasan ulp={ulp} tahun={tahun} onSusun={onSusun} />
+      <KalenderPekerjaan jenis={["perabasan"]} ulp={ulp} tahun={tahun} onSusun={onSusun} />
     </div>
   );
 }

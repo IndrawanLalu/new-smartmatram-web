@@ -6,13 +6,13 @@ import ModalShell from "@/app/admin/_components/ModalShell";
 import ConfirmDialog from "@/app/admin/_components/ConfirmDialog";
 import { BTN_GHOST, BTN_PRIMARY, EYEBROW } from "@/app/admin/_ui";
 import { labelSumber } from "@/lib/sumberSegmen";
-import type { Padanan, SegmenKalender } from "../_hooks/useKalenderPerabasan";
+import type { Padanan, SegmenKalender } from "@/app/admin/_hooks/useKalenderPekerjaan";
 import { km, tglPendek } from "./BarisKalender";
 
 /**
  * K2 Padankan segmen (rencana-kalender-pekerjaan.md): segmen TANPA titik
  * (impor/tempelan) digantikan segmen yang SUDAH dititik di penyulang yang
- * sama. Segmen lama tidak aktif lagi; riwayat rabasnya diwariskan. Penjaga
+ * sama. Segmen lama tidak aktif lagi; riwayat pekerjaannya diwariskan. Penjaga
  * sebenarnya di server (padankan_segmen) — layar hanya menyaring pilihan.
  */
 
@@ -55,7 +55,7 @@ export default function PadankanModal({ ulp, penyulang, segmen, padanan, onPadan
         <div className="flex items-center gap-3">
           <p className="text-xs text-ink-muted mr-auto">
             {segLama
-              ? `${segLama.nama} tidak aktif lagi; riwayat rabasnya pindah ke ${baru.size} segmen. Realisasi bulan-bulan sebelumnya tidak berubah.`
+              ? `${segLama.nama} tidak aktif lagi; riwayat pekerjaannya (rabas, inspeksi) pindah ke ${baru.size} segmen. Realisasi bulan-bulan sebelumnya tidak berubah.`
               : "Pilih segmen lama, lalu centang segmen yang menggantikannya."}
           </p>
           <button onClick={onClose} className={BTN_GHOST}>Tutup</button>
@@ -118,7 +118,7 @@ export default function PadankanModal({ ulp, penyulang, segmen, padanan, onPadan
       {batal && (
         <ConfirmDialog
           title={`Batalkan padanan ${batal.nama}?`}
-          message="Segmen ini aktif lagi dan riwayat rabasnya kembali hanya miliknya. Realisasi tidak berubah."
+          message="Segmen ini aktif lagi dan riwayat pekerjaannya kembali hanya miliknya. Realisasi tidak berubah."
           confirmLabel="Batalkan padanan"
           tone="danger"
           onConfirm={() => { const x = batal; setBatal(null); void onBatal(x.id); }}
