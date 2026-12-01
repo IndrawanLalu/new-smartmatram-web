@@ -15,7 +15,13 @@ import KalenderPerabasan from "./KalenderPerabasan";
 
 const angkaKm = (v: number) => v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-export default function DashboardPerabasan({ ulp, tahun }: { ulp: string; tahun: number }) {
+interface Props {
+  ulp: string;
+  tahun: number;
+  onSusun: (v: { ulp: string; segmen: string[]; bulan: string }) => void;
+}
+
+export default function DashboardPerabasan({ ulp, tahun, onSusun }: Props) {
   const d = useDashboardPerabasan(ulp, tahun);
 
   if (d.galat) {
@@ -85,7 +91,7 @@ export default function DashboardPerabasan({ ulp, tahun }: { ulp: string; tahun:
       </div>
 
       <WoPerRegu ulp={ulp} tahun={tahun} />
-      <KalenderPerabasan ulp={ulp} tahun={tahun} />
+      <KalenderPerabasan ulp={ulp} tahun={tahun} onSusun={onSusun} />
     </div>
   );
 }

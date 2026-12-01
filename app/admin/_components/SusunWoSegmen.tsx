@@ -7,6 +7,7 @@ import { canSeeAllUnits, UNITS, type CurrentUser } from "@/lib/roles";
 import ConfirmDialog from "@/app/admin/_components/ConfirmDialog";
 import LencanaGaransi from "@/app/admin/_components/LencanaGaransi";
 import { bulanTahun, useGaransiObjek, type KunciGaransi } from "@/app/admin/_hooks/useGaransi";
+import { labelSumber } from "@/lib/sumberSegmen";
 /** Segmen yang bisa dipilih — baris `master_segmen`. */
 export interface SegmenPilihan {
   segmen_id: string;
@@ -55,6 +56,16 @@ export interface IstilahWo {
   woGardu?: string;
 }
 
+/** Dibuka dari kalender: pilihan & bulan WO sudah terisi. `kunci` memaksa
+ *  susunan baru tiap kali dibuka. */
+export interface SusunAwal {
+  ulp: string;
+  segmen: string[];
+  /** "YYYY-MM" */
+  bulan: string;
+  kunci: string;
+}
+
 /** SLA bulan WO & KMS yang sudah terbit di bulan itu (permintaan user
  *  25 Sep 2026: "saat buat WO, tampilkan SLA per bulannya"). */
 export interface InfoSla {
@@ -71,7 +82,7 @@ const dua = (n: number) => String(n).padStart(2, "0");
 
 /** Bulan WO bawaan: WO bulan depan disusun di akhir bulan (mulai tgl 20),
  *  selain itu bulan berjalan. */
-function bulanWoBawaan() {
+export function bulanWoBawaan() {
   const d = new Date();
   if (d.getDate() >= 20) d.setMonth(d.getMonth() + 1, 1);
   return `${d.getFullYear()}-${dua(d.getMonth() + 1)}`;
@@ -112,6 +123,7 @@ export default function SusunWoSegmen({
   onTambah,
   infoSla,
   woAwal,
+  awal,
   garansi,
   terkunci,
 }: {
@@ -125,6 +137,7 @@ export default function SusunWoSegmen({
   infoSla?: (ulp: string, tglWo: string) => InfoSla;
   /** Dibuka dari Daftar WO: langsung ke "Tambah ke WO" untuk WO ini. */
   woAwal?: { id: string; ulp: string } | null;
+  awal?: SusunAwal | null;
   segmen: SegmenPilihan[];
   segmenTerikat: Set<string>;
   regu: ReguPilihan[];
@@ -147,15 +160,15 @@ export default function SusunWoSegmen({
   }) => Promise<{ item: number } | null>;
 }) {
   const bolehSemua = canSeeAllUnits(user.role);
-  const [ulp, setUlp] = useState(woAwal?.ulp ?? (bolehSemua ? "" : (user.unit ?? "")));
+  const [ulp, setUlp] = useState(woAwal?.ulp ?? awal?.ulp ?? (bolehSemua ? "" : (user.unit ?? "")));
   const [nama, setNama] = useState("");
   const [target, setTarget] = useState("");
   // Bulan WO, bukan tanggal pembuatan: WO Oktober yang disusun 29 September
   // harus terhitung Oktober di rekap dan surat. Disimpan sebagai tanggal 1.
-  const [bulanWo, setBulanWo] = useState(bulanWoBawaan);
+  const [bulanWo, setBulanWo] = useState(awal?.bulan ?? bulanWoBawaan);
   const tgl = `${bulanWo}-01`;
   const [saringSumber, setSaringSumber] = useState<SaringSumber>("");
-  const [pilih, setPilih] = useState<Set<string>>(new Set());
+  const [pilih, setPilih] = useState<Set<string>>(() => new Set(awal?.segmen));
   /** segmen_id → nama regu. Kosong berarti belum dibagi. */
   const [bagi, setBagi] = useState<Record<string, string>>({});
   const [saringPenyulang, setSaringPenyulang] = useState("");
@@ -229,6 +242,12 @@ export default function SusunWoSegmen({
     .reduce((n, s) => n + (s.panjang_pakai_km ?? 0), 0);
   const tanpaPanjang = dipilih.filter((s) => s.panjang_dari === "kosong").length;
   const tanpaRegu = dipilih.filter((s) => !bagi[s.segmen_id]).length;
+  /** Penyulang yang dipilih dari dua sumber — jalur yang sama bisa ter-WO dua kali. */
+  const sumberCampur = useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    for (const s of dipilih) m.set(s.penyulang, (m.get(s.penyulang) ?? new Set()).add(s.sumber ?? ""));
+    return [...m].filter(([, v]) => v.size > 1).map(([p, v]) => `${p} (${[...v].map(labelSumber).join(" + ")})`);
+  }, [dipilih]);
 
   /** Km yang akan dipikul tiap regu — supaya pembagian timpang terlihat. */
   const bebanRegu = useMemo(() => {
@@ -509,6 +528,12 @@ export default function SusunWoSegmen({
               {dipilihGaransi.length} {satuan} masih dalam masa garansi
             </span>
           )}
+          {sumberCampur.length > 0 && (
+            <span className="inline-flex items-center gap-1 text-xs text-amber-700" title="Jalur yang sama bisa tercatat dari penitikan dan dari impor/tempelan">
+              <TriangleAlert size={13} />
+              {sumberCampur.join(", ")}: dipilih dari dua sumber — pastikan bukan jalur yang sama
+            </span>
+          )}
           {tanpaRegu > 0 && istilah.reguWajib && (
             <span className="inline-flex items-center gap-1 text-xs text-red-700">
               <Users size={13} />
@@ -697,9 +722,9 @@ export default function SusunWoSegmen({
                         {terkunci?.label}
                       </span>
                     )}
-                    {s.sumber === "tempelan" && (
+                    {s.sumber && s.sumber !== "lapangan" && (
                       <span className="ml-1.5 px-1.5 py-px rounded-full border border-sky-200 bg-sky-50 text-[10px] font-semibold text-sky-700">
-                        tempelan
+                        {labelSumber(s.sumber).toLowerCase()}
                       </span>
                     )}
                   </span>

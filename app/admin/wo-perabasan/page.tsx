@@ -22,7 +22,7 @@ import TabelRabas from "./_components/TabelRabas";
 import DetailRabasModal from "./_components/DetailRabasModal";
 import TugaskanReguModal from "./_components/TugaskanReguModal";
 import DashboardPerabasan from "./_components/DashboardPerabasan";
-import SusunWoSegmen, { type IstilahWo } from "@/app/admin/_components/SusunWoSegmen";
+import SusunWoSegmen, { type IstilahWo, type SusunAwal } from "@/app/admin/_components/SusunWoSegmen";
 import TabelLuarWo from "./_components/TabelLuarWo";
 import DetailLuarWoModal from "./_components/DetailLuarWoModal";
 import { useLuarWoPerabasan } from "./_hooks/useLuarWoPerabasan";
@@ -78,6 +78,8 @@ export default function WoPerabasanPage() {
   const [tugaskanPilih, setTugaskanPilih] = useState(false);
   /** Dibuka dari Daftar WO → Susun WO langsung pada "Tambah ke WO" ini. */
   const [woAwal, setWoAwal] = useState<{ id: string; ulp: string } | null>(null);
+  /** Dibuka dari Kalender (Dashboard) → Susun WO dengan pilihan & bulan terisi. */
+  const [susunAwal, setSusunAwal] = useState<SusunAwal | null>(null);
   const slaBulan = useSlaBulanan("perabasan");
   const w = useWoPerabasan();
   const d = useDaftarPerabasan(user);
@@ -183,6 +185,7 @@ export default function WoPerabasanPage() {
           onPilih={(k) => {
             setTab(k);
             setWoAwal(null);
+            setSusunAwal(null);
           }}
         />
       </IsiKepala>
@@ -196,7 +199,7 @@ export default function WoPerabasanPage() {
           aktif={tampilanWo}
           onPilih={(k) => {
             setTampilanWo(k);
-            if (k === "daftar") setWoAwal(null);
+            if (k === "daftar") { setWoAwal(null); setSusunAwal(null); }
           }}
         />
       )}
@@ -221,12 +224,13 @@ export default function WoPerabasanPage() {
         <PengaturanPerabasan />
       ) : tab === "wo" && tampilanWo === "susun" ? (
         <SusunWoSegmen
-          key={woAwal?.id ?? "baru"}
+          key={woAwal?.id ?? susunAwal?.kunci ?? "baru"}
           user={user}
           istilah={ISTILAH}
           garansi="perabasan"
           infoSla={infoSla}
           woAwal={woAwal}
+          awal={susunAwal}
           segmen={w.segmen}
           segmenTerikat={w.segmenTerikat}
           regu={w.regu}
@@ -237,6 +241,7 @@ export default function WoPerabasanPage() {
             if (h) {
               d.muat();
               setWoAwal(null);
+              setSusunAwal(null);
               setTampilanWo("daftar");
             }
             return h;
@@ -246,13 +251,24 @@ export default function WoPerabasanPage() {
             if (h) {
               d.muat();
               setWoAwal(null);
+              setSusunAwal(null);
               setTampilanWo("daftar");
             }
             return h;
           }}
         />
       ) : tab === "dashboard" ? (
-        <DashboardPerabasan key={`${d.ulp}-${d.tahun}`} ulp={d.ulp} tahun={d.tahun} />
+        <DashboardPerabasan
+          key={`${d.ulp}-${d.tahun}`}
+          ulp={d.ulp}
+          tahun={d.tahun}
+          onSusun={(v) => {
+            setWoAwal(null);
+            setSusunAwal({ ...v, kunci: `kal-${Date.now()}` });
+            setTab("wo");
+            setTampilanWo("susun");
+          }}
+        />
       ) : tab === "wo" ? (
         <DaftarWo wo={w.wo} bagiRegu={w.bagiRegu} ulp={d.ulp} loading={w.loading} onDetail={(x) => setIdWo(x.wo_id)} />
       ) : (
@@ -422,6 +438,7 @@ export default function WoPerabasanPage() {
           }}
           onTambahSegmen={() => {
             setWoAwal({ id: detailWo.wo_id, ulp: detailWo.ulp });
+            setSusunAwal(null);
             setIdWo(null);
             setTab("wo");
             setTampilanWo("susun");

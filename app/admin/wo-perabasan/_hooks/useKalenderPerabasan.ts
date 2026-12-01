@@ -4,12 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 
 /**
- * Kalender rabas per penyulang / segmen (scripts/perabasan-kalender.sql,
- * 11 Nov 2026). Satu panggilan RPC; dikelompokkan per penyulang di sini.
+ * Kalender rabas per penyulang / segmen (scripts/perabasan-kalender.sql +
+ * kalender-perabasan-sumber.sql). Satu panggilan RPC; dikelompokkan di sini.
  *
  * Dirabas = segmen DIVERIFIKASI, bulan = tanggal mulai dirabas. Usulan WO
- * bulan depan = segmen yang sudah lewat siklus rabas ULP-nya (bawaan 2 bulan),
- * tidak sedang dipegang WO, dan tidak dalam masa garansi.
+ * bulan terpilih = segmen yang sudah lewat siklus rabas ULP-nya (bawaan 2
+ * bulan), tidak sedang dipegang WO, dan tidak dalam masa garansi.
+ *
+ * Satu baris = penyulang × SUMBER segmen. Jalur yang sama bisa tercatat dari
+ * penitikan dan dari impor/tempelan; menjumlah km-nya membuat penyulang yang
+ * sudah dirabas tampil 50%.
  */
 
 export const SIKLUS_BAWAAN = 2;
@@ -20,6 +24,11 @@ export interface SegmenKalender {
   penyulang: string;
   nama: string;
   km: number | null;
+  sumber: string;
+  /** Jumlah tiang yang sudah dititik di segmen ini. */
+  tiang: number;
+  /** Panjang = angka ketikan, belum dari titik. */
+  ketik: boolean;
   terakhir: string | null;
   terakhir_regu: string | null;
   /** Bulan (1–12) tahun terpilih segmen ini dirabas (diverifikasi). */
@@ -36,65 +45,80 @@ export interface PenyulangKalender {
   kunci: string;
   ulp: string;
   penyulang: string;
+  sumber: string;
+  /** Penyulang ini juga punya segmen dari sumber lain. */
+  campur: boolean;
   km: number;
   segmen: SegmenKalender[];
-  /** % km penyulang yang dirabas per bulan (indeks 0 = Januari). */
+  /** % km yang dirabas per bulan (indeks 0 = Januari). */
   persen: number[];
   /** Ada segmen yang di-WO-kan di bulan itu tapi belum diverifikasi. */
   adaWo: boolean[];
   terakhir: string | null;
+  usulan: SegmenKalender[];
   usulanKm: number;
-  usulanSegmen: number;
 }
 
-interface Jawab { bulan_depan: string; siklus: Record<string, number>; segmen: Omit<SegmenKalender, "usulan">[] }
+interface Jawab { bulan_wo: string; siklus: Record<string, number>; segmen: Omit<SegmenKalender, "usulan">[] }
 
-const selisihBulan = (dari: string, ke: string) =>
-  (Number(ke.slice(0, 4)) * 12 + Number(ke.slice(5, 7))) - (Number(dari.slice(0, 4)) * 12 + Number(dari.slice(5, 7)));
+const angkaBulan = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
+const bulat = (v: number) => Math.round(v * 100) / 100;
 
-export function useKalenderPerabasan(ulp: string, tahun: number) {
-  const [jawab, setJawab] = useState<Jawab | null>(null);
-  const [galat, setGalat] = useState<string | null>(null);
+/** bulanWo = "YYYY-MM-01". */
+export function useKalenderPerabasan(ulp: string, tahun: number, bulanWo: string) {
   const [nonce, setNonce] = useState(0);
+  const kunci = `${ulp}|${tahun}|${bulanWo}`;
+  // Jawaban dicap kunci permintaannya: ganti bulan → jawaban lama tidak
+  // tampil sebagai usulan bulan yang baru.
+  const [hasil, setHasil] = useState<{ kunci: string; jawab: Jawab | null; galat: string | null } | null>(null);
 
   useEffect(() => {
     let hidup = true;
-    supabaseBrowser.rpc("perabasan_kalender", { p_ulp: ulp, p_tahun: tahun }).then(({ data, error }) => {
-      if (!hidup) return;
-      setGalat(error ? error.message : null);
-      setJawab(error ? null : (data as Jawab));
+    supabaseBrowser.rpc("perabasan_kalender", { p_ulp: ulp, p_tahun: tahun, p_bulan_wo: bulanWo }).then(({ data, error }) => {
+      if (hidup) setHasil({ kunci, jawab: error ? null : (data as Jawab), galat: error?.message ?? null });
     });
     return () => { hidup = false; };
-  }, [ulp, tahun, nonce]);
+  }, [kunci, ulp, tahun, bulanWo, nonce]);
+
+  const segar = hasil?.kunci === kunci ? hasil : null;
+  const jawab = segar?.jawab ?? null;
+  const galat = segar?.galat ?? null;
 
   const siklusUlp = useCallback((u: string) => jawab?.siklus[u] ?? SIKLUS_BAWAAN, [jawab]);
 
   const penyulang = useMemo<PenyulangKalender[]>(() => {
     if (!jawab) return [];
+    const tujuan = angkaBulan(jawab.bulan_wo);
     const kelompok = new Map<string, PenyulangKalender>();
+    const sumberPenyulang = new Map<string, Set<string>>();
     for (const s0 of jawab.segmen) {
       const usulan = !s0.wo_aktif && !s0.garansi_sampai &&
-        (!s0.terakhir || selisihBulan(s0.terakhir, jawab.bulan_depan) >= siklusUlp(s0.ulp));
+        (!s0.terakhir || tujuan - angkaBulan(s0.terakhir) >= siklusUlp(s0.ulp));
       const s: SegmenKalender = { ...s0, km: s0.km === null ? null : Number(s0.km), usulan };
-      const k = `${s.ulp}|${s.penyulang}`;
+      const kp = `${s.ulp}|${s.penyulang}`;
+      const k = `${kp}|${s.sumber}`;
       const p = kelompok.get(k) ?? {
-        kunci: k, ulp: s.ulp, penyulang: s.penyulang, km: 0, segmen: [], persen: [], adaWo: [], terakhir: null, usulanKm: 0, usulanSegmen: 0,
+        kunci: k, ulp: s.ulp, penyulang: s.penyulang, sumber: s.sumber, campur: false,
+        km: 0, segmen: [], persen: [], adaWo: [], terakhir: null, usulan: [], usulanKm: 0,
       };
       p.segmen.push(s);
       p.km += s.km ?? 0;
       if (s.terakhir && (!p.terakhir || s.terakhir > p.terakhir)) p.terakhir = s.terakhir;
-      if (usulan) { p.usulanKm += s.km ?? 0; p.usulanSegmen += 1; }
+      if (usulan) { p.usulan.push(s); p.usulanKm += s.km ?? 0; }
       kelompok.set(k, p);
+      sumberPenyulang.set(kp, (sumberPenyulang.get(kp) ?? new Set()).add(s.sumber));
     }
     return [...kelompok.values()].map((p) => ({
       ...p,
-      km: Math.round(p.km * 100) / 100,
-      usulanKm: Math.round(p.usulanKm * 100) / 100,
+      campur: sumberPenyulang.get(`${p.ulp}|${p.penyulang}`)!.size > 1,
+      km: bulat(p.km),
+      usulanKm: bulat(p.usulanKm),
       persen: Array.from({ length: 12 }, (_, i) => {
-        const km = p.segmen.filter((s) => s.rabas.includes(i + 1)).reduce((a, s) => a + (s.km ?? 0), 0);
-        const n = p.segmen.filter((s) => s.rabas.includes(i + 1)).length;
+        const kena = p.segmen.filter((s) => s.rabas.includes(i + 1));
         // Segmen tanpa panjang tetap terhitung: pakai jumlah segmen bila km nol.
-        return p.km > 0 ? Math.round((km / p.km) * 100) : Math.round((n / p.segmen.length) * 100);
+        return p.km > 0
+          ? Math.round((kena.reduce((a, s) => a + (s.km ?? 0), 0) / p.km) * 100)
+          : Math.round((kena.length / p.segmen.length) * 100);
       }),
       adaWo: Array.from({ length: 12 }, (_, i) => p.segmen.some((s) => s.wo.includes(i + 1))),
     }));
@@ -106,12 +130,5 @@ export function useKalenderPerabasan(ulp: string, tahun: number) {
     setNonce((n) => n + 1);
   };
 
-  return {
-    loading: !jawab && !galat,
-    galat,
-    penyulang,
-    bulanDepan: jawab?.bulan_depan ?? null,
-    siklusUlp,
-    simpanSiklus,
-  };
+  return { loading: !segar, galat, penyulang, siklusUlp, simpanSiklus };
 }
