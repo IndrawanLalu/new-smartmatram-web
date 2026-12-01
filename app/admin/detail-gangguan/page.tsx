@@ -487,7 +487,19 @@ export default function DetailGangguanPage() {
     }
   }
 
-  /** Antrean APKT: koreksi tersimpan yang belum masuk APKT, urut seperti tabel. */
+  /** Batas jumlah laporan per antrean APKT ("" = semua). Diingat per browser. */
+  const [maksAntrean, setMaksAntrean] = useState("");
+  useEffect(() => {
+    try { setMaksAntrean(localStorage.getItem("apkt_maks_antrean") ?? ""); } catch { /* abaikan */ }
+  }, []);
+  function ubahMaksAntrean(v: string) {
+    const bersih = v.replace(/[^0-9]/g, "").replace(/^0+/, "");
+    setMaksAntrean(bersih);
+    try { localStorage.setItem("apkt_maks_antrean", bersih); } catch { /* abaikan */ }
+  }
+
+  /** Antrean APKT: koreksi tersimpan yang belum masuk APKT, urut seperti tabel,
+   *  dibatasi kotak "Maks." (sisanya tetap Masuk antrian untuk antrean berikutnya). */
   async function salinAntrean() {
     const { minRpt, mode } = loadSettings();
     const daftar: ItemApkt[] = [];
@@ -524,10 +536,15 @@ export default function DetailGangguanPage() {
       setInfoKoreksi({ teks: `Tidak ada koreksi yang menunggu dimasukkan ke APKT.${lewat}`, rinci });
       return;
     }
+    const maks = Number(maksAntrean);
+    const dipakai = maks > 0 ? daftar.slice(0, maks) : daftar;
+    const sisa = daftar.length - dipakai.length;
     try {
-      await navigator.clipboard.writeText(antreanApkt(tokenApkt, daftar, minRpt, mode));
+      await navigator.clipboard.writeText(antreanApkt(tokenApkt, dipakai, minRpt, mode));
       setInfoKoreksi({
-        teks: `${daftar.length} laporan tersalin (mode ${mode === "otomatis" ? "OTOMATIS" : "manual"}). Buka halaman koreksi APKT, lalu klik bookmark "Isi APKT dari Smart".${lewat}`,
+        teks: `${dipakai.length} laporan tersalin (mode ${mode === "otomatis" ? "OTOMATIS" : "manual"})` +
+          (sisa > 0 ? `, dari ${daftar.length} yang menunggu — ${sisa} sisanya tetap Masuk antrian untuk antrean berikutnya` : "") +
+          `. Buka halaman koreksi APKT, lalu klik bookmark "Isi APKT dari Smart".${lewat}`,
         rinci,
       });
     } catch {
@@ -837,10 +854,24 @@ export default function DetailGangguanPage() {
               title="Laporan hasil saringan (ikut chip kategori) yang belum dikoreksi diberi durasi default">
               {massal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />} Koreksi semua (default)
             </button>
-            <button onClick={salinAntrean} className={BTN_GHOST}
-              title="Salin semua koreksi yang belum masuk APKT, lalu klik bookmark di halaman APKT">
-              <ClipboardList className="w-3.5 h-3.5" /> Salin antrean APKT
-            </button>
+            <div className="inline-flex items-center gap-1">
+              <button onClick={salinAntrean} className={BTN_GHOST}
+                title="Salin koreksi yang belum masuk APKT (urut seperti tabel, sebanyak kotak Maks.), lalu klik bookmark di halaman APKT">
+                <ClipboardList className="w-3.5 h-3.5" /> Salin antrean APKT
+              </button>
+              <label className="inline-flex items-center gap-1 text-xs text-ink-soft"
+                title="Jumlah laporan teratas yang disalin ke antrean APKT. Kosong = semua.">
+                Maks.
+                <input
+                  value={maksAntrean}
+                  onChange={(e) => ubahMaksAntrean(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="semua"
+                  aria-label="Maksimal laporan per antrean APKT"
+                  className="h-8 w-16 px-2 rounded-xl border border-line bg-white text-xs text-ink text-right placeholder:text-ink-muted focus:outline-none focus:border-navy-500"
+                />
+              </label>
+            </div>
             <button onClick={kosongkanAntrian} disabled={massal} className={`${BTN_GHOST} text-red-700`}
               title="Hapus koreksi yang masih Masuk antrian (belum di APKT) pada saringan ini, supaya bisa dikoreksi ulang">
               <Trash2 className="w-3.5 h-3.5" /> Kosongkan antrian
