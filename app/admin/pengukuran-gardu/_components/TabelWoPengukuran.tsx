@@ -39,6 +39,8 @@ export interface BarisTampil {
   lalu?: string | null;
   /** WO bulan ini yang baru dikerjakan sesudah bulannya: "Selesai di November". */
   susulan?: string | null;
+  /** Tuntas menurut Rekap Kinerja (beban + tegangan ujung bila wajib). undefined = pratinjau. */
+  tuntas?: boolean;
 }
 
 const PAGE_SIZE = 20;
@@ -197,7 +199,12 @@ export default function TabelWoPengukuran({ rows, tampilkanUlp, pilih, onPilih }
                   <span className="block truncate">{r.petugas_nama || KOSONG}</span>
                 </td>
                 <td className={`${TD} text-center`}>
-                  {r.tgl_realisasi ? (
+                  {r.tgl_realisasi && r.tuntas === false ? (
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 whitespace-nowrap"
+                      title="Beban sudah diukur; tegangan ujung belum terkirim atau belum disetujui — belum terhitung realisasi">
+                      Tinggal tegangan ujung
+                    </span>
+                  ) : r.tgl_realisasi ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-green-50 text-green-700">
                       <CheckCircle2 size={11} />
                       Selesai

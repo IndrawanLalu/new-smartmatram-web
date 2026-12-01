@@ -66,10 +66,14 @@ const KOLOM_BARIS =
 export interface BarisLalu extends BarisWo {
   tgl_susulan: string | null;
   susulan_petugas: string | null;
+  /** Susulan tuntas (beban + tegangan ujung bila wajib) — aturan Rekap Kinerja. */
+  susulan_terealisasi: boolean;
 }
 
 const KOLOM_LALU =
-  "id,wo_id,kode_gardu,ulp,nama,alamat,penyulang,kva_master,lat,lng,alasan,tgl_ukur_terakhir,umur_bulan,urutan,bulan,tahun,tgl_wo,pengukuran_id,tgl_realisasi,petugas_nama,persen_beban,beban_kva,kva_pengukuran,terealisasi,tgl_susulan,susulan_petugas";
+  "id,wo_id,kode_gardu,ulp,nama,alamat,penyulang,kva_master,lat,lng,alasan,tgl_ukur_terakhir,umur_bulan,urutan,bulan,tahun,tgl_wo,pengukuran_id,tgl_realisasi,petugas_nama,persen_beban,beban_kva,kva_pengukuran,terealisasi,tgl_susulan,susulan_petugas,susulan_terealisasi";
+/** Potongan `.in("id", …)` — satu id = satu baris, jauh di bawah batas 1.000. */
+const POTONG_ID = 150;
 
 /**
  * WO bulan-bulan sebelum periode yang tidak diukur di bulan WO-nya: belum
@@ -91,6 +95,24 @@ async function tarikTunggakan(unit: string, tahun: number, bulan: number) {
       .order("id");
     return unit ? q.eq("ulp", unit) : q;
   });
+  // Tunggakan menurut SERVER — daftar yang sama dengan WO terbit di Rekap Kinerja
+  // (wo-tunggakan-semua.sql). Termasuk gardu yang bebannya sudah diukur di bulan
+  // WO tapi tegangan ujungnya belum: dulu tidak tampil di sini (AMPENAN November
+  // 2026: Rekap 239 = 232 + 7, tab ini hanya 232). Gabung tanpa dobel.
+  const idServer = await fetchAllRows<Record<string, unknown>>(() =>
+    supabaseBrowser.rpc("_wo_pengukuran_tunggakan_daftar", { p_ulp: unit || null, p_tahun: tahun, p_bulan: bulan }).order("id"),
+  );
+  const ada = new Set(lalu.map((r) => r.id));
+  const kurang = [...new Set(idServer.map((x) => String(x.id)))].filter((id) => !ada.has(id));
+  for (let i = 0; i < kurang.length; i += POTONG_ID) {
+    const { data, error } = await supabaseBrowser
+      .from("wo_pengukuran_realisasi")
+      .select(KOLOM_LALU)
+      .in("id", kurang.slice(i, i + POTONG_ID));
+    if (error) throw new Error(error.message);
+    lalu.push(...((data ?? []) as BarisLalu[]));
+  }
+
   const sus = await fetchAllRows<{ id: string; tgl_susulan: string }>(() => {
     const q = supabaseBrowser
       .from("wo_pengukuran_realisasi")

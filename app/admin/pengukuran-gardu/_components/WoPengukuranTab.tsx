@@ -30,6 +30,9 @@ const BULAN = [
 
 const SARINGAN = [
   { nilai: "", label: "Semua status" },
+  // Permintaan user 1 Des 2026: WO bulan ini + tunggakan yang belum tuntas
+  // (aturan Rekap Kinerja), supaya admin tahu sisa pekerjaan bulan ini.
+  { nilai: "belum_tuntas", label: "Belum dikerjakan bulan ini" },
   { nilai: "belum", label: "Belum diukur" },
   { nilai: "selesai", label: "Sudah diukur" },
 ] as const;
@@ -62,17 +65,32 @@ const dariWo = (r: BarisWo): BarisTampil => ({
   petugas_nama: r.petugas_nama,
   id: r.id,
   dikerjakan: !!r.pengukuran_id,
+  tuntas: r.terealisasi,
 });
 
 /** Tunggakan WO bulan lalu: realisasinya pengukuran susulan; tidak bisa dikeluarkan dari sini. */
-const dariLalu = (r: BarisLalu, acuan: { tahun: number; bulan: number }, diWoIni: boolean): BarisTampil => ({
-  ...dariWo(r),
-  tgl_realisasi: r.tgl_susulan,
-  petugas_nama: r.susulan_petugas,
-  id: undefined,
-  dikerjakan: true,
-  lalu: ketTunggakan(r.tgl_wo, acuan, !!r.tgl_susulan, diWoIni),
-});
+const dariLalu = (r: BarisLalu, acuan: { tahun: number; bulan: number }, diWoIni: boolean): BarisTampil => {
+  // Beban sudah diukur di bulan WO-nya, tegangan ujung menyusul bulan ini
+  // (keputusan user 18 Nov 2026; kata yang sama dengan HP).
+  if (r.pengukuran_id) {
+    return {
+      ...dariWo(r),
+      id: undefined,
+      dikerjakan: true,
+      tuntas: r.terealisasi,
+      lalu: `Beban sudah diukur ${BULAN[r.bulan - 1]} — tinggal tegangan ujung`,
+    };
+  }
+  return {
+    ...dariWo(r),
+    tgl_realisasi: r.tgl_susulan,
+    petugas_nama: r.susulan_petugas,
+    id: undefined,
+    dikerjakan: true,
+    tuntas: r.susulan_terealisasi,
+    lalu: ketTunggakan(r.tgl_wo, acuan, !!r.tgl_susulan, diWoIni),
+  };
+};
 
 /** Calon isi WO (pratinjau server) belum punya tanggal WO maupun realisasi —
  *  itu yang membedakannya dari baris yang sudah terbit. */
@@ -195,7 +213,8 @@ export default function WoPengukuranTab({ user, ulp, bulanAwal }: WoPengukuranTa
 
   const barisTampil = useMemo(() => {
     let data = semuaBaris;
-    if (saring === "belum") data = data.filter((d) => !d.tgl_realisasi);
+    if (saring === "belum_tuntas") data = data.filter((d) => d.tuntas === false);
+    else if (saring === "belum") data = data.filter((d) => !d.tgl_realisasi);
     else if (saring === "selesai") data = data.filter((d) => d.tgl_realisasi);
 
     if (cari.trim()) {
@@ -212,6 +231,11 @@ export default function WoPengukuranTab({ user, ulp, bulanAwal }: WoPengukuranTa
   }, [semuaBaris, saring, cari]);
 
   const terealisasi = useMemo(() => rows.filter((r) => r.terealisasi).length, [rows]);
+  /** Sisa pekerjaan bulan ini: WO bulan ini + tunggakan yang belum tuntas. */
+  const belumTuntas = useMemo(
+    () => semuaBaris.reduce((n, d) => (d.tuntas === false ? { ...n, [d.lalu ? "lalu" : "wo"]: n[d.lalu ? "lalu" : "wo"] + 1 } : n), { wo: 0, lalu: 0 }),
+    [semuaBaris],
+  );
   const persenRealisasi = rows.length > 0 ? Math.round((terealisasi / rows.length) * 100) : 0;
 
   // ── Aksi ────────────────────────────────────────────────────────────────────
@@ -509,11 +533,17 @@ export default function WoPengukuranTab({ user, ulp, bulanAwal }: WoPengukuranTa
         </div>
         <select value={saring} onChange={(e) => setSaring(e.target.value as Saringan)} className={INPUT}>
           {SARINGAN.map((s) => (
-            <option key={s.nilai} value={s.nilai}>{s.label}</option>
+            <option key={s.nilai} value={s.nilai}>
+              {s.label}{s.nilai === "belum_tuntas" ? ` (${belumTuntas.wo + belumTuntas.lalu})` : ""}
+            </option>
           ))}
         </select>
         <span className="text-xs text-ink-muted">
           {barisTampil.length} dari {semuaBaris.length} baris
+          {tunggakan.length > 0 && ` · ${rows.length} WO ${BULAN[bulan - 1]} + ${tunggakan.length} tunggakan`}
+          {belumTuntas.wo + belumTuntas.lalu > 0 && (
+            <> · <b className="text-amber-700">{belumTuntas.wo + belumTuntas.lalu} belum dikerjakan</b> ({belumTuntas.wo} WO bulan ini, {belumTuntas.lalu} tunggakan)</>
+          )}
         </span>
       </div>
 
