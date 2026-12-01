@@ -19,6 +19,8 @@ import { PilihPeriode, PilihTahun, PilihUlp } from "@/app/admin/_kit/Saringan";
 import ChipSaring from "@/app/admin/_kit/ChipSaring";
 import { nadaStatus } from "@/lib/statusUi";
 import CatatanInfo from "@/app/admin/_kit/CatatanInfo";
+import type { PilihanKalender } from "@/app/admin/_components/kalender/KalenderPekerjaan";
+import type { AwalGardu } from "@/app/admin/_components/SusunWoGardu";
 
 /**
  * Pemeliharaan Gardu — pola Kinerja Pelayanan Teknik (teknisaplikasi.md
@@ -41,7 +43,14 @@ type TabKey = (typeof TABS)[number]["key"];
 
 export default function HargarduPage() {
   const user = useCurrentUser();
-  const [tab, setTab] = useState<TabKey>("daftar");
+  const [tab, setTabMentah] = useState<TabKey>("daftar");
+  /** Kalender Dashboard → Susun WO (K4); kunci = pasang ulang tab WO. */
+  const [susunAwal, setSusunAwal] = useState<(AwalGardu & { kunci: string }) | null>(null);
+  const setTab = (k: TabKey) => { setTabMentah(k); setSusunAwal(null); };
+  const keSusun = (v: PilihanKalender) => {
+    setTabMentah("wo");
+    setSusunAwal({ ulp: v.ulp, kode: v.segmen.map((id) => id.slice(id.indexOf("|") + 1)), bulan: v.bulan, kunci: `kal-${Date.now()}` });
+  };
   const [idDetail, setIdDetail] = useState<string | null>(null);
   const [mengunduh, setMengunduh] = useState(false);
   const o = useHargarduApproval(user);
@@ -75,7 +84,7 @@ export default function HargarduPage() {
           <IsiTopbar>
             <PilihUlp nilai={o.ulp} onUbah={o.setUlp} daftar={o.daftarUlp} />
           </IsiTopbar>
-          <WoPemeliharaan user={user} ulp={o.ulp} daftarUlp={o.daftarUlp} />
+          <WoPemeliharaan key={susunAwal?.kunci ?? "wo"} user={user} ulp={o.ulp} daftarUlp={o.daftarUlp} awal={susunAwal} />
         </>
       )}
 
@@ -97,7 +106,7 @@ export default function HargarduPage() {
 
           {tab === "dashboard" ? (
             // key: ganti ULP/tahun = pasang ulang, jadi "memuat" tidak menampilkan angka lama.
-            <DashboardHargardu key={`${o.ulp}-${o.tahun}`} user={user} ulp={o.ulp} tahun={o.tahun} />
+            <DashboardHargardu key={`${o.ulp}-${o.tahun}`} user={user} ulp={o.ulp} tahun={o.tahun} onSusun={keSusun} />
           ) : (
           <>
 

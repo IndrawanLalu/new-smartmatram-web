@@ -166,6 +166,18 @@ penguncian per mode tetap di Susun WO.
 ### K4 — Inspeksi Gardu, Pemeliharaan Gardu (+ Pengukuran)
 
 - Komponen yang sama dengan objek gardu → `SusunWoGardu` ditambah `pilihAwal` + `bulanAwal`.
+
+**Status 1 Des: DIKERJAKAN, belum di-commit.** K3 ter-commit e7bfa7c.
+SQL `scripts/kalender-gardu.sql` (BELUM dijalankan; uji PGlite lulus — riwayat 6 jenis lama identik,
+idempoten, 4 penolakan): kunci `igardu1`/`igardu2` (sama dengan Rekap Kinerja & sla_kinerja) di
+`siklus_pekerjaan`, bawaan **Tier 1 = 4, Tier 2 = 6 bulan (keputusan user 1 Des)**; `hargardu` TANPA angka
+kedua — siklus = 12 ÷ `wo_hargardu_settings.frekuensi_per_tahun`, ubah di kalender = ubah Kriteria
+(pilihan 1/2/3/4/6/12); tambalan `_riwayat_pekerjaan` cabang igardu (sisip sebelum ELSE); `kalender_pekerjaan`
+terbaru di file ini (objek Inspeksi Gardu = gardu tanpa nonaktif & gardu khusus; Pemeliharaan = semua gardu).
+Web: kalender gardu dihitung jumlah gardu (tanpa km) + tanda tiang G3 (`_components/TandaTiang.tsx`);
+Inspeksi Gardu → WO Inspeksi → tampilan **Kalender** (chip Tier 1/Tier 2) → Susun WO tier itu;
+Pemeliharaan Gardu → Dashboard → kalender → WO Pemeliharaan · Susun WO (`SusunWoGardu` prop `awal`).
+Letak kalender Inspeksi Gardu & siklus Pemeliharaan = rekomendasi (user tidak menjawab, 1 Des).
 - Pengukuran: **tidak perlu kalender** (keputusan user 1 Des — sudah ada Rencana
   Pengukuran bawaan).
 

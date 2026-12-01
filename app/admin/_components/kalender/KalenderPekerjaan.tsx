@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, CalendarDays, Loader2, TriangleAlert } from "lucide-react";
 import { useCurrentUser } from "@/app/admin/_context/UserContext";
 import { useToast } from "@/app/admin/_components/Toast";
 import { bulanWoBawaan } from "@/app/admin/_components/SusunWoSegmen";
 import { BTN_PRIMARY, CARD, CHIP, CHIP_OFF, CHIP_ON, FIELD, PANEL_HEAD } from "@/app/admin/_ui";
 import { LABEL_SUMBER, labelSumber } from "@/lib/sumberSegmen";
+import { muatPenyulangTiang, type PetaTiang } from "@/lib/garduTiang";
+import TandaTiang from "@/app/admin/_components/TandaTiang";
 import { useKalenderPekerjaan, type KunciKalender } from "@/app/admin/_hooks/useKalenderPekerjaan";
 import BarisKalender, { km } from "./BarisKalender";
 import PadankanModal from "./PadankanModal";
@@ -20,20 +22,45 @@ import PadankanModal from "./PadankanModal";
  * hanya MEMILIH; WO tetap terbit lewat Susun WO beserta semua penjaganya.
  * K3: dipakai Perabasan, Inspeksi JTM Tier 1/2, Inspeksi JTR. Siklus diatur
  * MANUAL per ULP (UP3 semua ULP, admin ULP sendiri), 1–24 bulan.
+ * K4: Inspeksi Gardu Tier 1/2 & Pemeliharaan Gardu — objek gardu, dihitung
+ * jumlah gardu (bukan km), bertanda tiang JTM (G3). Siklus Pemeliharaan =
+ * 12 ÷ frekuensi di Kriteria WO Pemeliharaan (satu angka, kalender-gardu.sql).
  */
 
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const BULAN_PANJANG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const TH = "px-2 py-2 text-[11px] font-semibold text-ink-soft border-b border-line whitespace-nowrap";
 const URUT_SUMBER = Object.keys(LABEL_SUMBER);
-const PILIHAN_SIKLUS = Array.from({ length: 24 }, (_, i) => i + 1);
+const SIKLUS_BEBAS = Array.from({ length: 24 }, (_, i) => i + 1);
+/** Pemeliharaan Gardu: 12 ÷ frekuensi per tahun (1–12 kali). */
+const SIKLUS_FREKUENSI = [1, 2, 3, 4, 6, 12];
+const BANTU_SIKLUS = "Diatur manual per ULP — UP3 semua ULP, admin ULP-nya sendiri";
 
-const ISTILAH: Record<KunciKalender, { label: string; judul: string; kerja: string; siklus: string; satuan: string }> = {
-  perabasan: { label: "Perabasan", judul: "Kalender perabasan", kerja: "dirabas", siklus: "Siklus rabas", satuan: "segmen" },
-  jtm: { label: "Tier 1", judul: "Kalender inspeksi JTM Tier 1", kerja: "diinspeksi", siklus: "Siklus Tier 1", satuan: "segmen" },
-  jtm2: { label: "Tier 2", judul: "Kalender inspeksi JTM Tier 2", kerja: "diinspeksi", siklus: "Siklus Tier 2", satuan: "segmen" },
-  jtr: { label: "JTR", judul: "Kalender inspeksi JTR", kerja: "diinspeksi", siklus: "Siklus JTR", satuan: "gardu" },
+interface Istilah {
+  label: string;
+  judul: string;
+  kerja: string;
+  siklus: string;
+  satuan: "segmen" | "gardu";
+  /** false = dihitung jumlah gardu, tanpa km. */
+  km: boolean;
+  pilihanSiklus: number[];
+  bantuSiklus: string;
+}
+const ISTILAH: Record<KunciKalender, Istilah> = {
+  perabasan: { label: "Perabasan", judul: "Kalender perabasan", kerja: "dirabas", siklus: "Siklus rabas", satuan: "segmen", km: true, pilihanSiklus: SIKLUS_BEBAS, bantuSiklus: BANTU_SIKLUS },
+  jtm: { label: "Tier 1", judul: "Kalender inspeksi JTM Tier 1", kerja: "diinspeksi", siklus: "Siklus Tier 1", satuan: "segmen", km: true, pilihanSiklus: SIKLUS_BEBAS, bantuSiklus: BANTU_SIKLUS },
+  jtm2: { label: "Tier 2", judul: "Kalender inspeksi JTM Tier 2", kerja: "diinspeksi", siklus: "Siklus Tier 2", satuan: "segmen", km: true, pilihanSiklus: SIKLUS_BEBAS, bantuSiklus: BANTU_SIKLUS },
+  jtr: { label: "JTR", judul: "Kalender inspeksi JTR", kerja: "diinspeksi", siklus: "Siklus JTR", satuan: "gardu", km: true, pilihanSiklus: SIKLUS_BEBAS, bantuSiklus: BANTU_SIKLUS },
+  igardu1: { label: "Tier 1", judul: "Kalender inspeksi gardu Tier 1", kerja: "diinspeksi", siklus: "Siklus Tier 1", satuan: "gardu", km: false, pilihanSiklus: SIKLUS_BEBAS, bantuSiklus: BANTU_SIKLUS },
+  igardu2: { label: "Tier 2", judul: "Kalender inspeksi gardu Tier 2", kerja: "diinspeksi", siklus: "Siklus Tier 2", satuan: "gardu", km: false, pilihanSiklus: SIKLUS_BEBAS, bantuSiklus: BANTU_SIKLUS },
+  hargardu: {
+    label: "Pemeliharaan", judul: "Kalender pemeliharaan gardu", kerja: "dipelihara", siklus: "Siklus pemeliharaan", satuan: "gardu", km: false,
+    pilihanSiklus: SIKLUS_FREKUENSI,
+    bantuSiklus: "Sama dengan frekuensi per tahun di Kriteria WO Pemeliharaan (siklus = 12 ÷ frekuensi) — mengubah di sini mengubah Kriteria",
+  },
 };
+const GARDU_SAJA = new Set<KunciKalender>(["igardu1", "igardu2", "hargardu"]);
 
 const namaBulan = (ym: string) => `${BULAN_PANJANG[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 /** Pilihan bulan usulan: bulan ini dan bulan depan ("YYYY-MM"). */
@@ -73,6 +100,16 @@ export default function KalenderPekerjaan({ jenis: daftarJenis, ulp, tahun, onSu
   const [padan, setPadan] = useState<string | null>(null);
   const ist = ISTILAH[jenis];
   const segmenan = ist.satuan === "segmen";
+  /** G3: penyulang gardu menurut tiang JTM, dicap ULP-nya (gagal = tanpa tanda). */
+  const [tiang, setTiang] = useState<{ ulp: string; peta: PetaTiang } | null>(null);
+  const perluTiang = daftarJenis.some((j) => GARDU_SAJA.has(j));
+  useEffect(() => {
+    if (!perluTiang) return;
+    let hidup = true;
+    muatPenyulangTiang(ulp === "SEMUA" ? undefined : ulp).then((peta) => { if (hidup) setTiang({ ulp, peta }); }, () => {});
+    return () => { hidup = false; };
+  }, [perluTiang, ulp]);
+  const petaTiang = GARDU_SAJA.has(jenis) && tiang?.ulp === ulp ? tiang.peta : null;
 
   const daftarUlp = useMemo(() => [...new Set(d.penyulang.map((p) => p.ulp))].sort(), [d.penyulang]);
   const hitungSumber = useMemo(() => {
@@ -143,7 +180,7 @@ export default function KalenderPekerjaan({ jenis: daftarJenis, ulp, tahun, onSu
           Semua penyulang <span className="opacity-70">{sesuai.length}</span>
         </button>
         <button onClick={() => setHanyaUsulan(true)} className={`${CHIP} ${hanyaUsulan ? CHIP_ON : CHIP_OFF}`}>
-          Usulan WO <span className="opacity-70">{totalUsulan.n} · {km(totalUsulan.km)} km</span>
+          Usulan WO <span className="opacity-70">{ist.km ? `${totalUsulan.n} · ${km(totalUsulan.km)} km` : totalUsulan.n}</span>
         </button>
         <label className="flex items-center gap-1.5 text-xs text-ink-soft">
           untuk
@@ -153,18 +190,18 @@ export default function KalenderPekerjaan({ jenis: daftarJenis, ulp, tahun, onSu
         </label>
         <div className="ml-auto flex flex-wrap items-center gap-3 text-xs text-ink-soft">
           {daftarUlp.map((u) => (
-            <label key={u} className="flex items-center gap-1.5" title="Diatur manual per ULP — UP3 semua ULP, admin ULP-nya sendiri">
+            <label key={u} className="flex items-center gap-1.5" title={ist.bantuSiklus}>
               {ist.siklus} {daftarUlp.length > 1 ? u : ""}
               <select value={d.siklusUlp(u)} disabled={!bolehAtur(u)} onChange={(e) => ubahSiklus(u, Number(e.target.value))}
                 className={`${FIELD} h-8 py-0 disabled:opacity-60`} aria-label={`${ist.siklus} ${u}`}>
-                {PILIHAN_SIKLUS.map((n) => <option key={n} value={n}>{n} bulan</option>)}
+                {ist.pilihanSiklus.map((n) => <option key={n} value={n}>{n} bulan</option>)}
               </select>
             </label>
           ))}
         </div>
       </div>
       <p className="px-4 pt-2 text-[11px] text-ink-muted">
-        Angka = % km yang {ist.kerja} bulan itu{jenis === "perabasan" ? " (diverifikasi)" : " (dikirim regu)"}
+        Angka = % {ist.km ? "km" : "gardu"} yang {ist.kerja} bulan itu{jenis === "perabasan" ? " (diverifikasi)" : " (dikirim regu)"}
         {banyakSumber && <>, dihitung per sumber segmen — km dari sumber berbeda tidak dijumlah karena jalur yang sama bisa tercatat dua kali (<TriangleAlert size={10} className="inline text-amber-600" />)</>}.{" "}
         <b className="text-amber-700">WO</b> = di-WO-kan, belum selesai. Usulan = sudah lewat siklus, tidak sedang di-WO, dan tidak
         dalam masa garansi. Centang penyulang untuk memilih {ist.satuan} usulannya, atau buka penyulang untuk memilih per {ist.satuan}.
@@ -183,7 +220,7 @@ export default function KalenderPekerjaan({ jenis: daftarJenis, ulp, tahun, onSu
               <tr>
                 <th className={TH} />
                 <th className={`${TH} text-left`}>Penyulang</th>
-                <th className={`${TH} text-right`}>{segmenan ? "Segmen" : "Gardu"} · km</th>
+                <th className={`${TH} text-right`}>{segmenan ? "Segmen" : "Gardu"}{ist.km ? " · km" : ""}</th>
                 {BULAN.map((b) => <th key={b} className={`${TH} text-center`}>{b}</th>)}
                 <th className={`${TH} text-left`}>Terakhir {ist.kerja}</th>
                 <th className={`${TH} text-right`}>Usulan {namaBulan(bulanWo).split(" ")[0]}</th>
@@ -193,7 +230,8 @@ export default function KalenderPekerjaan({ jenis: daftarJenis, ulp, tahun, onSu
               {tampil.map((p) => (
                 <BarisKalender
                   key={p.kunci} p={p} terbuka={buka.has(p.kunci)} onTukar={() => tukar(p.kunci)}
-                  tampilUlp={daftarUlp.length > 1} tampilSumber={banyakSumber && sumber === ""} satuan={segmenan ? "seg" : "gardu"}
+                  tampilUlp={daftarUlp.length > 1} tampilSumber={banyakSumber && sumber === ""} satuan={segmenan ? "seg" : "gardu"} pakaiKm={ist.km}
+                  tanda={petaTiang ? (s) => <TandaTiang peta={petaTiang} ulp={s.ulp} kode={s.id.slice(s.id.indexOf("|") + 1)} penyulang={s.penyulang} /> : undefined}
                   pilih={bolehAtur(p.ulp) && (!ulpPilih || ulpPilih === p.ulp) ? pilih : null}
                   onPilih={ubahPilih}
                   onPadankan={segmenan && bolehAtur(p.ulp) && (p.campur || adaPadanan.has(`${p.ulp}|${p.penyulang}`)) ? () => setPadan(`${p.ulp}|${p.penyulang}`) : undefined}
@@ -224,7 +262,8 @@ export default function KalenderPekerjaan({ jenis: daftarJenis, ulp, tahun, onSu
       {dipilih.length > 0 && ulpPilih && (
         <div className="sticky bottom-2 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm shadow-md">
           <span>
-            <b className="tabular-nums">{dipilih.length}</b> {ist.satuan} dari {nPenyulangPilih} penyulang · <b className="tabular-nums">{km(kmPilih)}</b> km · {ulpPilih}
+            <b className="tabular-nums">{dipilih.length}</b> {ist.satuan} dari {nPenyulangPilih} penyulang
+            {ist.km && <> · <b className="tabular-nums">{km(kmPilih)}</b> km</>} · {ulpPilih}
           </span>
           <button onClick={() => setPilih(new Set())} className="text-xs text-ink-soft hover:text-ink">Batal pilih</button>
           <button onClick={() => onSusun({ jenis, ulp: ulpPilih, segmen: dipilih.map((s) => s.id), bulan: bulanWo })} className={`${BTN_PRIMARY} ml-auto`}>

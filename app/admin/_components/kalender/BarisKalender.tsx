@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, TriangleAlert } from "lucide-react";
 import { labelSumber } from "@/lib/sumberSegmen";
 import type { PenyulangKalender, SegmenKalender } from "@/app/admin/_hooks/useKalenderPekerjaan";
@@ -36,6 +36,10 @@ interface Props {
   tampilSumber: boolean;
   /** Singkatan satuan di kolom usulan — "seg" / "gardu". */
   satuan: string;
+  /** false = objek gardu tanpa km (Inspeksi/Pemeliharaan Gardu): hanya jumlah. */
+  pakaiKm: boolean;
+  /** Tanda di samping nama objek (G3: penyulang menurut tiang JTM). */
+  tanda?: (s: SegmenKalender) => ReactNode;
   /** null = baris ini tidak bisa dipilih (bukan hak, atau ULP lain sedang dipilih). */
   pilih: Set<string> | null;
   onPilih: (id: string[], aktif: boolean) => void;
@@ -43,7 +47,7 @@ interface Props {
   onPadankan?: () => void;
 }
 
-export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSumber, satuan, pilih, onPilih, onPadankan }: Props) {
+export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSumber, satuan, pakaiKm, tanda, pilih, onPilih, onPadankan }: Props) {
   const Panah = terbuka ? ChevronDown : ChevronRight;
   const idUsulan = p.usulan.map((s) => s.id);
   const nUsulanDipilih = pilih ? idUsulan.filter((id) => pilih.has(id)).length : 0;
@@ -77,11 +81,11 @@ export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSu
               className="ml-2 text-[10px] font-semibold text-brand-600 hover:underline">Padankan</button>
           )}
         </td>
-        <td className={`${TD} text-right text-ink-soft whitespace-nowrap tabular-nums`}>{p.segmen.length} · {km(p.km)}</td>
+        <td className={`${TD} text-right text-ink-soft whitespace-nowrap tabular-nums`}>{p.segmen.length}{pakaiKm && ` · ${km(p.km)}`}</td>
         {p.persen.map((x, i) => <td key={i} className={`${TD} text-center`}><SelPenyulang persen={x} adaWo={p.adaWo[i]} /></td>)}
         <td className={`${TD} whitespace-nowrap text-ink-soft`}>{tglPendek(p.terakhir)}</td>
         <td className={`${TD} text-right whitespace-nowrap tabular-nums ${idUsulan.length > 0 ? "font-semibold text-attention" : "text-ink-muted"}`}>
-          {idUsulan.length > 0 ? `${idUsulan.length} ${satuan} · ${km(p.usulanKm)} km` : "—"}
+          {idUsulan.length > 0 ? `${idUsulan.length} ${satuan}${pakaiKm ? ` · ${km(p.usulanKm)} km` : ""}` : "—"}
         </td>
       </tr>
       {terbuka && p.segmen.map((s) => (
@@ -94,10 +98,11 @@ export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSu
           </td>
           <td className={`${TD} pl-8 text-ink-soft`}>
             {s.nama}
+            {tanda?.(s)}
             {s.tiang > 0 && s.sumber !== "lapangan" && <span className={`${TAG} border-emerald-200 bg-emerald-50 text-emerald-700`}>dititik {s.tiang} tiang</span>}
           </td>
           <td className={`${TD} text-right text-ink-muted tabular-nums whitespace-nowrap`}>
-            {s.km === null ? "—" : km(s.km)}
+            {!pakaiKm ? "" : s.km === null ? "—" : km(s.km)}
             {s.ketik && <span className="text-amber-600" title="Panjang masih angka ketikan, belum dari titik"> ✎</span>}
           </td>
           {p.persen.map((_, i) => <td key={i} className={`${TD} text-center`}><SelSegmen s={s} bulan={i + 1} /></td>)}

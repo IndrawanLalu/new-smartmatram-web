@@ -12,6 +12,7 @@ import DaftarBatang, { type ItemBatang } from "@/app/admin/_components/DaftarBat
 import { useHargarduRekap, type Batang } from "../_hooks/useHargarduRekap";
 import { usePerluPerbaikan } from "../_hooks/usePerluPerbaikan";
 import { useDashboardHargardu } from "../_hooks/useDashboardHargardu";
+import KalenderPekerjaan, { type PilihanKalender } from "@/app/admin/_components/kalender/KalenderPekerjaan";
 
 /**
  * Dashboard ringkas Pemeliharaan Gardu — pola Kinerja Pelayanan Teknik
@@ -42,9 +43,11 @@ interface Props {
   user: CurrentUser;
   ulp: string;
   tahun: number;
+  /** Kalender → Susun WO Pemeliharaan (K4). */
+  onSusun: (v: PilihanKalender) => void;
 }
 
-export default function DashboardHargardu({ user, ulp, tahun }: Props) {
+export default function DashboardHargardu({ user, ulp, tahun, onSusun }: Props) {
   const ulpRekap = ulp === "SEMUA" ? "" : ulp;
   const d = useDashboardHargardu(ulp, tahun);
   const { batang, cakupanTotal, loading: memuatRekap, error: galatRekap } = useHargarduRekap(user, ulpRekap);
@@ -173,6 +176,8 @@ export default function DashboardHargardu({ user, ulp, tahun }: Props) {
           kosong="Tidak ada temuan yang menggantung."
         />
       </div>
+
+      <KalenderPekerjaan jenis={["hargardu"]} ulp={ulp} tahun={tahun} onSusun={onSusun} />
     </div>
   );
 }

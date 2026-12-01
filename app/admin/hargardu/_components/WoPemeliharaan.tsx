@@ -11,6 +11,7 @@ import RencanaGardu from "@/app/admin/_components/RencanaGardu";
 import { RENCANA_HARGARDU } from "../_lib/rencanaJenis";
 import TabGaris from "@/app/admin/_kit/TabGaris";
 import SusunWoBulanan from "@/app/admin/_components/SusunWoBulanan";
+import type { AwalGardu } from "@/app/admin/_components/SusunWoGardu";
 
 /**
  * Tab WO Pemeliharaan — langkah 7 `rencana-hargardu.md`, sepola WO Pengukuran.
@@ -33,9 +34,20 @@ const BULAN = [
 
 const bulanIni = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Makassar" }).slice(0, 7);
 
-export default function WoPemeliharaan({ user, ulp, daftarUlp }: { user: CurrentUser; ulp: string; daftarUlp: string[] }) {
+interface Props {
+  user: CurrentUser;
+  ulp: string;
+  daftarUlp: string[];
+  /** Pilihan dari kalender Dashboard (K4) — dipasang ulang lewat key bila berganti. */
+  awal?: AwalGardu | null;
+}
+
+export default function WoPemeliharaan({ user, ulp, daftarUlp, awal }: Props) {
   const [periode, setPeriode] = useState(bulanIni());
-  const [tampilan, setTampilan] = useState<"daftar" | "susun">("daftar");
+  const [tampilan, setTampilanMentah] = useState<"daftar" | "susun">(awal ? "susun" : "daftar");
+  // Pilihan kalender dipakai sekali: keluar dari Susun WO = Susun WO berikutnya kosong.
+  const [awalSusun, setAwalSusun] = useState(awal ?? null);
+  const setTampilan = (t: "daftar" | "susun") => { setTampilanMentah(t); if (t !== "susun") setAwalSusun(null); };
   const daftar = ulp === "SEMUA" ? daftarUlp.filter((u) => u !== "SEMUA") : [ulp];
 
   return (
@@ -49,7 +61,7 @@ export default function WoPemeliharaan({ user, ulp, daftarUlp }: { user: Current
         onPilih={setTampilan}
       />
       {tampilan === "susun" ? (
-        <SusunWoBulanan user={user} jenis="hargardu" onSelesai={(b) => { setPeriode(b); setTampilan("daftar"); }} />
+        <SusunWoBulanan user={user} jenis="hargardu" awal={awalSusun} onSelesai={(b) => { setPeriode(b); setTampilan("daftar"); }} />
       ) : (
       <>
       <RencanaGardu

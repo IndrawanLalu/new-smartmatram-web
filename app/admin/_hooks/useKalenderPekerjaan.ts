@@ -7,7 +7,8 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
  * Kalender pekerjaan per penyulang (rencana-kalender-pekerjaan.md). Satu
  * panggilan RPC; dikelompokkan di sini. Bentuk JSON-nya sama untuk semua jenis:
  *   perabasan  → perabasan_kalender (dirabas = DIVERIFIKASI, bulan mulai rabas)
- *   jtm/jtm2/jtr → kalender_pekerjaan (dikerjakan = bulan DIKIRIM, sama Rekap Kinerja)
+ *   jtm/jtm2/jtr, igardu1/igardu2/hargardu → kalender_pekerjaan (dikerjakan =
+ *   bulan DIKIRIM, sama Rekap Kinerja; objek gardu ber-id "ULP|KODE")
  * Usulan WO bulan terpilih = objek yang sudah lewat siklus ULP-nya (diatur
  * manual per ULP), tidak sedang dipegang WO, dan tidak dalam masa garansi.
  *
@@ -16,7 +17,7 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
  * sudah dirabas tampil 50%.
  */
 
-export type KunciKalender = "perabasan" | "jtm" | "jtm2" | "jtr";
+export type KunciKalender = "perabasan" | "jtm" | "jtm2" | "jtr" | "igardu1" | "igardu2" | "hargardu";
 
 export interface SegmenKalender {
   id: string;
@@ -24,7 +25,7 @@ export interface SegmenKalender {
   penyulang: string;
   nama: string;
   km: number | null;
-  /** null = objek bukan segmen (gardu JTR). */
+  /** null = objek bukan segmen (gardu). */
   sumber: string | null;
   /** Jumlah tiang yang sudah dititik di segmen ini. */
   tiang: number;

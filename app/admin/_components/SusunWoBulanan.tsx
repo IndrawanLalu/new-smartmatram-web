@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import type { CurrentUser } from "@/lib/roles";
 import { useToast } from "@/app/admin/_components/Toast";
-import SusunWoGardu from "@/app/admin/_components/SusunWoGardu";
+import SusunWoGardu, { type AwalGardu } from "@/app/admin/_components/SusunWoGardu";
 import { masukkanKeWoBulanan, muatGarduBulanan, muatTerikatBulanan, type JenisWoBulanan } from "@/lib/woGarduBulanan";
 
 /**
@@ -22,11 +22,13 @@ const TANPA_TERIKAT = new Set<string>();
 interface Props {
   user: CurrentUser;
   jenis: JenisWoBulanan;
+  /** Pilihan dari kalender (Pemeliharaan Gardu, K4). */
+  awal?: AwalGardu | null;
   /** Sesudah tersimpan: bulan WO (YYYY-MM) — halaman pindah ke Daftar WO bulan itu. */
   onSelesai: (bulan: string) => void;
 }
 
-export default function SusunWoBulanan({ user, jenis, onSelesai }: Props) {
+export default function SusunWoBulanan({ user, jenis, awal, onSelesai }: Props) {
   const toast = useToast();
   const t = TEKS[jenis];
   const muatGardu = useCallback((ulp: string) => muatGarduBulanan(jenis, ulp), [jenis]);
@@ -45,6 +47,7 @@ export default function SusunWoBulanan({ user, jenis, onSelesai }: Props) {
       regu={[]}
       woTerbuka={[]}
       woAwal={null}
+      awal={awal}
       onTerbitkan={async (v) => {
         const bulan = v.tglWo.slice(0, 7);
         try {

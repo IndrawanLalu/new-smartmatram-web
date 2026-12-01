@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Send, TriangleAlert } from "lucide-react";
 import { BTN_PRIMARY, CARD, CHIP, CHIP_OFF, CHIP_ON, EYEBROW, FIELD } from "@/app/admin/_ui";
 import { canSeeAllUnits, UNITS, type CurrentUser } from "@/lib/roles";
-import { cekPenyulangTiang, muatPenyulangTiang, type PetaTiang } from "@/lib/garduTiang";
+import { muatPenyulangTiang, type PetaTiang } from "@/lib/garduTiang";
+import TandaTiang from "@/app/admin/_components/TandaTiang";
 
 /**
  * Susun WO bersatuan GARDU, diukur JUMLAH gardu (W2 rencana-wo-gardu-dan-
@@ -38,6 +39,13 @@ export interface WoGarduTerbuka {
   item: number;
 }
 
+/** Pilihan dari kalender pekerjaan (K4): ULP, kode gardu, bulan WO "YYYY-MM". */
+export interface AwalGardu {
+  ulp: string;
+  kode: string[];
+  bulan: string;
+}
+
 interface Props {
   user: CurrentUser;
   judul: string;
@@ -56,6 +64,8 @@ interface Props {
   regu: { regu: string; ulp: string }[];
   woTerbuka: WoGarduTerbuka[];
   woAwal: { id: string; ulp: string } | null;
+  /** Gardu & bulan terisi dari kalender; pasang ulang (key) bila berganti. */
+  awal?: AwalGardu | null;
   onTerbitkan: (v: { ulp: string; nama: string; target: number; gardu: string[]; regu: Record<string, string>; tglWo: string }) => Promise<boolean>;
   onTambah: (v: { woId: string; gardu: string[]; regu: Record<string, string>; target: number | null }) => Promise<boolean>;
 }
@@ -76,15 +86,15 @@ const umurBulan = (iso: string) => {
 
 export default function SusunWoGardu(p: Props) {
   const bolehSemua = canSeeAllUnits(p.user.role);
-  const [ulp, setUlp] = useState(p.woAwal?.ulp ?? (bolehSemua ? "" : (p.user.unit ?? "").toUpperCase()));
+  const [ulp, setUlp] = useState(p.woAwal?.ulp ?? p.awal?.ulp ?? (bolehSemua ? "" : (p.user.unit ?? "").toUpperCase()));
   const [mode, setMode] = useState<"baru" | "tambah">(p.woAwal ? "tambah" : "baru");
   const [woTujuan, setWoTujuan] = useState(p.woAwal?.id ?? "");
   const [nama, setNama] = useState("");
   const [target, setTarget] = useState("");
-  const [bulanWo, setBulanWo] = useState(bulanWoBawaan);
+  const [bulanWo, setBulanWo] = useState(() => p.awal?.bulan ?? bulanWoBawaan());
   const [gardu, setGardu] = useState<GarduPilihan[] | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
-  const [pilih, setPilih] = useState<Set<string>>(new Set());
+  const [pilih, setPilih] = useState<Set<string>>(() => new Set(p.awal?.kode));
   const [bagi, setBagi] = useState<Record<string, string>>({});
   const [penyulang, setPenyulang] = useState("");
   const [cari, setCari] = useState("");
@@ -315,7 +325,7 @@ export default function SusunWoGardu(p: Props) {
                   <input type="checkbox" checked={aktif} className="accent-navy-600"
                     onChange={() => setPilih((prev) => { const n = new Set(prev); if (n.has(g.kode)) n.delete(g.kode); else n.add(g.kode); return n; })} />
                   <span className="text-xs text-ink-soft w-[130px] truncate">{g.penyulang}</span>
-                  <span className="text-sm text-ink flex-1 min-w-[180px]"><b>{g.kode}</b>{g.nama ? ` · ${g.nama}` : ""}<TandaTiang peta={petaTiang} g={g} /></span>
+                  <span className="text-sm text-ink flex-1 min-w-[180px]"><b>{g.kode}</b>{g.nama ? ` · ${g.nama}` : ""}<TandaTiang peta={petaTiang} ulp={g.ulp} kode={g.kode} penyulang={g.penyulang} /></span>
                   <span className="w-[150px] text-right text-[11px]">
                     {g.terakhir === null ? (
                       <span className="inline-flex items-center gap-1 text-amber-700 font-semibold"><TriangleAlert size={11} /> {p.labelBelum}</span>
@@ -343,19 +353,5 @@ export default function SusunWoGardu(p: Props) {
         )}
       </div>
     </div>
-  );
-}
-
-/** G3: penyulang master ≠ penyulang tiang JTM-nya, atau gardu belum ditemukan di tiang. */
-function TandaTiang({ peta, g }: { peta: PetaTiang | null; g: GarduPilihan }) {
-  if (!peta) return null;
-  const t = cekPenyulangTiang(peta, g.ulp, g.kode, g.penyulang);
-  if (!t) return <span className="ml-1.5 rounded-full border border-line px-1.5 py-px text-[10px] text-ink-muted">belum dititik</span>;
-  if (t.sesuai) return null;
-  return (
-    <span title={`Master gardu: ${g.penyulang}. Penitikan JTM: gardu ini di tiang ${t.utama}. Betulkan lewat Peta → Gardu janggal.`}
-      className="ml-1.5 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-px text-[10px] font-semibold text-amber-700">
-      di tiang {t.utama}
-    </span>
   );
 }
