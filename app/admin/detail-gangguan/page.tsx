@@ -50,6 +50,7 @@ import {
   STEPS,
   loadSettings,
   saveSettings,
+  type ModeApkt,
 } from "./_components/koreksiSettings";
 import {
   classifyCt,
@@ -165,6 +166,7 @@ export default function DetailGangguanPage() {
   const [setDurs, setSetDurs] = useState<number[]>(STEPS.map((s) => s.def));
   const [setKorektor, setSetKorektor] = useState("");
   const [setMinRpt, setSetMinRpt] = useState(0);
+  const [setMode, setSetMode] = useState<ModeApkt>("manual");
   /** Pengaturan yang SUDAH disimpan — dasar status "Tidak perlu koreksi". */
   const [aturan, setAturan] = useState<AturanKoreksi>({ durs: STEPS.map((s) => s.def), minRpt: 0 });
   const [settingsSaved, setSettingsSaved] = useState(false);
@@ -174,13 +176,14 @@ export default function DetailGangguanPage() {
     setSetDurs(s.durs);
     setSetKorektor(s.korektor);
     setSetMinRpt(s.minRpt);
+    setSetMode(s.mode);
     setAturan({ durs: s.durs, minRpt: s.minRpt });
   }, []);
 
   function handleSaveSettings() {
     const durs = setDurs.map((n) => Number(n) || 0);
     const minRpt = Math.max(0, Number(setMinRpt) || 0);
-    saveSettings({ durs, korektor: setKorektor.trim(), minRpt });
+    saveSettings({ durs, korektor: setKorektor.trim(), minRpt, mode: setMode });
     setAturan({ durs, minRpt });
     setSettingsSaved(true);
     setTimeout(() => setSettingsSaved(false), 2000);
@@ -486,7 +489,7 @@ export default function DetailGangguanPage() {
 
   /** Antrean APKT: koreksi tersimpan yang belum masuk APKT, urut seperti tabel. */
   async function salinAntrean() {
-    const { minRpt } = loadSettings();
+    const { minRpt, mode } = loadSettings();
     const daftar: ItemApkt[] = [];
     const rinciLewat: string[] = [];
     let nBatas = 0, nCepat = 0;
@@ -522,9 +525,9 @@ export default function DetailGangguanPage() {
       return;
     }
     try {
-      await navigator.clipboard.writeText(antreanApkt(tokenApkt, daftar, minRpt));
+      await navigator.clipboard.writeText(antreanApkt(tokenApkt, daftar, minRpt, mode));
       setInfoKoreksi({
-        teks: `${daftar.length} laporan tersalin. Buka halaman koreksi APKT, lalu klik bookmark "Isi APKT dari Smart".${lewat}`,
+        teks: `${daftar.length} laporan tersalin (mode ${mode === "otomatis" ? "OTOMATIS" : "manual"}). Buka halaman koreksi APKT, lalu klik bookmark "Isi APKT dari Smart".${lewat}`,
         rinci,
       });
     } catch {
@@ -745,6 +748,22 @@ export default function DetailGangguanPage() {
                 className={`${FIELD} w-20 text-right`}
               />
               <span className="text-xs text-ink-muted">menit (0 = semua). RCT cukup tidak lebih lama sesudah koreksi.</span>
+            </div>
+            <div className="flex items-start gap-2 pt-3 border-t border-line flex-wrap">
+              <label className="text-xs text-ink pt-1.5">Simpan di APKT</label>
+              <select
+                value={setMode}
+                onChange={(e) => setSetMode(e.target.value === "otomatis" ? "otomatis" : "manual")}
+                className={`${FIELD} w-auto`}
+              >
+                <option value="manual">Manual: saya yang menekan Simpan</option>
+                <option value="otomatis">Otomatis: bookmark yang menekan Simpan</option>
+              </select>
+              <span className="text-xs text-ink-muted basis-full sm:basis-auto sm:flex-1">
+                {setMode === "otomatis"
+                  ? "Ada hitung mundur 3 detik + tombol Tahan/Jeda sebelum tiap Simpan. APKT yang macet dimuat ulang sendiri; laporan yang tetap gagal masuk daftar Perlu manual."
+                  : "Bookmark mengisi & mencocokkan, Anda memeriksa lalu menekan Simpan. Mode bisa diganti juga dari kotak pantau di APKT."}
+              </span>
             </div>
             <div className="flex items-center gap-3 pt-3 border-t border-line">
               <label className="text-xs text-ink-soft">Korektor default:</label>

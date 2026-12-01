@@ -127,7 +127,7 @@ Laporan kembali ke status "Koreksi" dan bisa dikoreksi ulang.`)) return;
         waktu_lapor: row.waktu_lapor ?? null, nama_pelapor: row.nama_pelapor ?? null,
         rpt_asli: rptBefore, rpt_koreksi: rptAfter, rct_asli: rctBefore, rct_koreksi: rctAfter,
       },
-    ], settings.minRpt);
+    ], settings.minRpt, settings.mode);
     try {
       await navigator.clipboard.writeText(teks);
       setCopiedApkt(true);

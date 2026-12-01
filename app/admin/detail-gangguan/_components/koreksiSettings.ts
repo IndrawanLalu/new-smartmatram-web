@@ -11,18 +11,23 @@ export const STEPS = [
 
 export const DEFAULT_DURS: number[] = STEPS.map((s) => s.def);
 
+/** Cara bookmark APKT menyimpan: manual = user menekan Simpan; otomatis = bookmark yang menekan
+ *  (dengan hitung mundur + penjaga). Lihat rencana-apkt-otomatis.md. */
+export type ModeApkt = "manual" | "otomatis";
+
 export interface KoreksiSettings {
   durs: number[];
   korektor: string;
   /** Keputusan user 19 Nov 2026: hanya laporan dengan RPT ASLI DI ATAS batas ini
    *  (menit) yang dikoreksi. 0 = semua. */
   minRpt: number;
+  mode: ModeApkt;
 }
 
 const KEY = "apkt_koreksi_settings";
 
 export function loadSettings(): KoreksiSettings {
-  if (typeof window === "undefined") return { durs: [...DEFAULT_DURS], korektor: "", minRpt: 0 };
+  if (typeof window === "undefined") return { durs: [...DEFAULT_DURS], korektor: "", minRpt: 0, mode: "manual" };
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
@@ -34,11 +39,12 @@ export function loadSettings(): KoreksiSettings {
         durs,
         korektor: typeof p.korektor === "string" ? p.korektor : "",
         minRpt: Math.max(0, Number(p.minRpt) || 0),
+        mode: p.mode === "otomatis" ? "otomatis" : "manual",
       };
     }
   } catch { /* abaikan */ }
   // fallback ke korektor lama bila ada
-  return { durs: [...DEFAULT_DURS], korektor: localStorage.getItem("apkt_korektor") ?? "", minRpt: 0 };
+  return { durs: [...DEFAULT_DURS], korektor: localStorage.getItem("apkt_korektor") ?? "", minRpt: 0, mode: "manual" };
 }
 
 export function saveSettings(s: KoreksiSettings): void {

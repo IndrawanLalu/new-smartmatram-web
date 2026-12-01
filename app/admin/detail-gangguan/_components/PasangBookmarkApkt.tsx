@@ -32,11 +32,13 @@ export default function PasangBookmarkApkt() {
         </button>
       </div>
       <ol className="text-xs text-ink-soft list-decimal pl-4 space-y-0.5">
+        <li>Pilih mode <b>Simpan di APKT</b> di atas (Manual / Otomatis), lalu Simpan Pengaturan.</li>
         <li>Di tabel, klik <b>Salin antrean APKT</b> (semua koreksi yang belum masuk APKT), atau <b>Salin untuk APKT</b> di modal Koreksi (satu laporan).</li>
-        <li>Di APKT halaman koreksi, klik bookmark <b>sekali</b> → laporan dicari, Grup Koreksi, Alasan Pelapor, Jml Pelanggan Padam &amp; waktu terisi.</li>
-        <li>Periksa, lalu tekan Simpan di APKT → laporan berikutnya dibuka sendiri.</li>
+        <li>Di APKT halaman koreksi, klik bookmark <b>sekali</b>. APKT dibuka ulang di dalam bingkai Smart, lalu laporan dicari dan Grup Koreksi, Alasan Pelapor, Jml Pelanggan Padam &amp; waktu terisi.</li>
+        <li><b>Manual:</b> periksa lalu tekan Simpan. <b>Otomatis:</b> bookmark menekan Simpan setelah hitung mundur 3 detik (ada tombol Tahan &amp; Jeda).</li>
+        <li>APKT macet saat mencari atau memberi warning tanggal → bingkai dimuat ulang &amp; diisi lagi sendiri. Yang tetap gagal masuk daftar <b>Perlu manual</b> di akhir.</li>
         <li>Laporan yang RPT/RCT aslinya sudah lebih cepat dari koreksi tidak ikut antrean.</li>
-        <li>Bookmark lama harus dihapus dan dipasang ulang dari sini.</li>
+        <li>Bookmark lama harus dihapus dan dipasang ulang dari sini (versi bingkai, 1 Des 2026).</li>
       </ol>
     </div>
   );
