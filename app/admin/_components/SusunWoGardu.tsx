@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Send, TriangleAlert } from "lucide-react";
 import { BTN_PRIMARY, CARD, CHIP, CHIP_OFF, CHIP_ON, EYEBROW, FIELD } from "@/app/admin/_ui";
 import { canSeeAllUnits, UNITS, type CurrentUser } from "@/lib/roles";
+import { cekPenyulangTiang, muatPenyulangTiang, type PetaTiang } from "@/lib/garduTiang";
 
 /**
  * Susun WO bersatuan GARDU, diukur JUMLAH gardu (W2 rencana-wo-gardu-dan-
@@ -91,6 +92,8 @@ export default function SusunWoGardu(p: Props) {
   const [sibuk, setSibuk] = useState(false);
   /** WO bulanan: isi WO bulan terpilih (beserta kuncinya, supaya isi bulan lama tidak dipakai). */
   const [terikatBulan, setTerikatBulan] = useState<{ k: string; isi: Set<string> } | null>(null);
+  /** G3: penyulang gardu menurut penitikan JTM, dicap ULP-nya. */
+  const [tiang, setTiang] = useState<{ ulp: string; peta: PetaTiang } | null>(null);
   const { muatGardu, muatTerikat } = p;
   const kunciBulan = `${ulp}|${bulanWo}`;
 
@@ -103,6 +106,15 @@ export default function SusunWoGardu(p: Props) {
     );
     return () => { hidup = false; };
   }, [ulp, muatGardu]);
+
+  useEffect(() => {
+    if (!ulp) return;
+    let hidup = true;
+    // Gagal = tanpa tanda saja; pilihan gardu & penerbitan WO tidak bergantung padanya.
+    muatPenyulangTiang(ulp).then((peta) => { if (hidup) setTiang({ ulp, peta }); }, () => {});
+    return () => { hidup = false; };
+  }, [ulp]);
+  const petaTiang = tiang?.ulp === ulp ? tiang.peta : null;
 
   useEffect(() => {
     if (!ulp || !muatTerikat) return;
@@ -303,7 +315,7 @@ export default function SusunWoGardu(p: Props) {
                   <input type="checkbox" checked={aktif} className="accent-navy-600"
                     onChange={() => setPilih((prev) => { const n = new Set(prev); if (n.has(g.kode)) n.delete(g.kode); else n.add(g.kode); return n; })} />
                   <span className="text-xs text-ink-soft w-[130px] truncate">{g.penyulang}</span>
-                  <span className="text-sm text-ink flex-1 min-w-[180px]"><b>{g.kode}</b>{g.nama ? ` · ${g.nama}` : ""}</span>
+                  <span className="text-sm text-ink flex-1 min-w-[180px]"><b>{g.kode}</b>{g.nama ? ` · ${g.nama}` : ""}<TandaTiang peta={petaTiang} g={g} /></span>
                   <span className="w-[150px] text-right text-[11px]">
                     {g.terakhir === null ? (
                       <span className="inline-flex items-center gap-1 text-amber-700 font-semibold"><TriangleAlert size={11} /> {p.labelBelum}</span>
@@ -331,5 +343,19 @@ export default function SusunWoGardu(p: Props) {
         )}
       </div>
     </div>
+  );
+}
+
+/** G3: penyulang master ≠ penyulang tiang JTM-nya, atau gardu belum ditemukan di tiang. */
+function TandaTiang({ peta, g }: { peta: PetaTiang | null; g: GarduPilihan }) {
+  if (!peta) return null;
+  const t = cekPenyulangTiang(peta, g.ulp, g.kode, g.penyulang);
+  if (!t) return <span className="ml-1.5 rounded-full border border-line px-1.5 py-px text-[10px] text-ink-muted">belum dititik</span>;
+  if (t.sesuai) return null;
+  return (
+    <span title={`Master gardu: ${g.penyulang}. Penitikan JTM: gardu ini di tiang ${t.utama}. Betulkan lewat Peta → Gardu janggal.`}
+      className="ml-1.5 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-px text-[10px] font-semibold text-amber-700">
+      di tiang {t.utama}
+    </span>
   );
 }

@@ -189,6 +189,15 @@ Usulan:
   ditemukan di tiang diberi tanda "belum dititik".
 - Realisasi WO gardu dihitung per gardu/ULP, bukan per penyulang → tidak berubah.
 
+**Status 1 Des: G1–G3 DIKERJAKAN, belum di-commit.** K2 ter-commit 392a3b7.
+SQL `scripts/gardu-penyulang-tiang.sql` (view `gardu_penyulang_tiang`, BELUM dijalankan;
+saringan tiang = gardu_janggal_peta). Helper `lib/garduTiang.ts`.
+G1 `ImportMasterGarduModal`: feeder berkas ∉ penyulang tiang → gardu lama tidak ditimpa,
+gardu baru pakai penyulang utama tiang; jumlahnya disebut di pratinjau.
+G2 `useGarduJanggal`: paginasi fetchAllRows (599 baris 1 Des) + galat ke toast; Samakan
+tetap dijalankan admin per kelompok.
+G3 `SusunWoGardu`: tanda "di tiang X" / "belum dititik" (Inspeksi Gardu, Pemeliharaan, Pengukuran).
+
 ## Keputusan user (1 Des)
 
 - "Oke ikut usulan" → butir 1–3 di bawah mengikuti usulan: dipecah per sumber; impor

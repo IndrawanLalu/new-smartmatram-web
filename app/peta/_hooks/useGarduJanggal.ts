@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { fetchAllRows } from "@/lib/supabasePaginate";
 import { useToast } from "@/app/admin/_components/Toast";
 import type { SorotKoreksi } from "./useKoreksiIsian";
 
 /**
  * Gardu janggal di tiang JTM (10 Okt 2026) — `gardu_janggal_peta`
  * (scripts/peta-gardu-janggal.sql). Dibaca saat halaman dibuka supaya angkanya
- * tampil di tombol; isinya beberapa puluh baris.
+ * tampil di tombol; isinya ratusan baris (599 pada 1 Des 2026).
  *
  *   beda   penyulang di master gardu ≠ penyulang tiang → "Samakan" mengubah
  *          MASTER mengikuti tiang, per kelompok (PAGUTAN → BATU DAWA sekaligus)
@@ -49,16 +50,19 @@ export function useGarduJanggal(ulp: string, oleh: string) {
 
   useEffect(() => {
     let hidup = true;
-    let q = supabaseBrowser
-      .from("gardu_janggal_peta")
-      .select("jenis,tiang_id,tiang_kode,ulp,lat,lng,gardu_kode,penyulang_tiang,penyulang_master,lain,ulp_master");
-    if (ulp) q = q.eq("ulp", ulp.toUpperCase());
-    void q.then(({ data }) => {
-      if (!hidup) return;
-      setBaris(((data ?? []) as GarduJanggal[]).map((r) => ({ ...r, lat: Number(r.lat), lng: Number(r.lng) })));
-    });
+    // Dipaginasi (teknisaplikasi.md butir 13): 1 Des 2026 sudah 599 baris dan
+    // terus bertambah seiring penitikan — lewat 1.000 terpotong tanpa galat.
+    fetchAllRows<GarduJanggal>(() => {
+      const q = supabaseBrowser
+        .from("gardu_janggal_peta")
+        .select("jenis,tiang_id,tiang_kode,ulp,lat,lng,gardu_kode,penyulang_tiang,penyulang_master,lain,ulp_master");
+      return (ulp ? q.eq("ulp", ulp.toUpperCase()) : q).order("tiang_id").order("jenis");
+    }).then(
+      (data) => { if (hidup) setBaris(data.map((r) => ({ ...r, lat: Number(r.lat), lng: Number(r.lng) }))); },
+      (e: Error) => { if (hidup) toast.error(`Gardu janggal gagal dimuat: ${e.message}`); },
+    );
     return () => { hidup = false; };
-  }, [ulp, ke]);
+  }, [ulp, ke, toast]);
 
   const muatUlang = useCallback(() => setKe((n) => n + 1), []);
 

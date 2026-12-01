@@ -8,6 +8,7 @@ import ModalShell from "@/app/admin/_components/ModalShell";
 import { BTN_GHOST, BTN_PRIMARY, EYEBROW } from "@/app/admin/_ui";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import { cekPenyulangTiang, muatPenyulangTiang } from "@/lib/garduTiang";
 import {
   bacaBerkasMaster, buatTemplateMaster, KOLOM_MASTER, namaBerkasTemplate,
   type BarisMaster, type HasilBaca,
@@ -31,6 +32,8 @@ export default function ImportMasterGarduModal({ onClose, onSelesai }: Props) {
   const [baca, setBaca] = useState<HasilBaca | null>(null);
   const [galatBerkas, setGalatBerkas] = useState<string | null>(null);
   const [kunciAda, setKunciAda] = useState<Set<string>>(new Set());
+  /** G1: gardu yang penyulang berkasnya ≠ penyulang tiang JTM-nya. */
+  const [ikutTiang, setIkutTiang] = useState(0);
   const [progres, setProgres] = useState(0);
   const [hasil, setHasil] = useState<{ baru: number; diperbarui: number; gagal: number; pesan?: string } | null>(null);
 
@@ -73,13 +76,31 @@ export default function ImportMasterGarduModal({ onClose, onSelesai }: Props) {
       // 812 jadi belum terasa, tapi begitu ekspor AMG (2.526) masuk, impor
       // BERIKUTNYA akan mengira ribuan gardu lama sebagai baru dan menolaknya
       // karena dianggap kurang kolom wajib.
-      const ada = await fetchAllRows<{ kode: string; ulp: string | null }>(() =>
-        supabaseBrowser.from("gardu").select("kode,ulp").order("kode"),
-      );
-      setKunciAda(new Set(
+      const [ada, tiang] = await Promise.all([
+        fetchAllRows<{ kode: string; ulp: string | null }>(() =>
+          supabaseBrowser.from("gardu").select("kode,ulp").order("kode").order("ulp"),
+        ),
+        muatPenyulangTiang(),
+      ]);
+      const setAda = new Set(
         ada.map((g) => `${String(g.kode).toUpperCase()}|${String(g.ulp ?? "").toUpperCase()}`),
-      ));
-      setBaca(hasilBaca);
+      );
+      // G1 — penitikan JTM menang atas NAMA PENYULANG berkas (AMG menimpa tiap
+      // impor ulang). Gardu lama: penyulangnya TIDAK diubah (dibetulkan lewat
+      // Gardu janggal di /peta, ber-audit). Gardu baru: memakai penyulang tiang.
+      let n = 0;
+      const dibaca = hasilBaca.baris.map((b) => {
+        const feeder = typeof b.nilai.feeder === "string" ? b.nilai.feeder : null;
+        const t = feeder ? cekPenyulangTiang(tiang, b.ulp, b.kode, feeder) : null;
+        if (!t || t.sesuai) return b;
+        n += 1;
+        const lain = { ...b.nilai };
+        delete lain.feeder;
+        return { ...b, nilai: setAda.has(`${b.kode}|${b.ulp}`) || !t.utama ? lain : { ...lain, feeder: t.utama } };
+      });
+      setKunciAda(setAda);
+      setIkutTiang(n);
+      setBaca({ ...hasilBaca, baris: dibaca });
       setFase("pratinjau");
     } catch (e) {
       setGalatBerkas(e instanceof Error ? e.message : "Berkas gagal dibaca");
@@ -271,6 +292,14 @@ export default function ImportMasterGarduModal({ onClose, onSelesai }: Props) {
                   bujur sekitar 116) lalu ditukar balik. Yang di luar rentang dibuang supaya
                   tidak menaruh penanda ngawur di peta.
                 </p>
+              </div>
+            )}
+
+            {ikutTiang > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                <b>{ikutTiang} gardu</b> penyulangnya di berkas berbeda dengan penyulang tiang JTM tempat gardu itu
+                dititik. Penyulangnya <b>tidak ditimpa</b> (gardu baru memakai penyulang tiang). Membetulkan penyulang
+                gardu lama: Peta → Gardu → Gardu janggal → Samakan.
               </div>
             )}
 
