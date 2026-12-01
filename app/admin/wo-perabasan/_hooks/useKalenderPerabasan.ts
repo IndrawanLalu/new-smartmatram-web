@@ -59,7 +59,20 @@ export interface PenyulangKalender {
   usulanKm: number;
 }
 
-interface Jawab { bulan_wo: string; siklus: Record<string, number>; segmen: Omit<SegmenKalender, "usulan">[] }
+/** Segmen tanpa titik yang sudah DIGANTIKAN segmen bertitik (padanan-segmen.sql). */
+export interface Padanan {
+  id: string;
+  ulp: string;
+  penyulang: string;
+  nama: string;
+  sumber: string;
+  km: number | null;
+  baru: string[];
+  sejak: string;
+  oleh: string | null;
+}
+
+interface Jawab { bulan_wo: string; siklus: Record<string, number>; padanan: Padanan[]; segmen: Omit<SegmenKalender, "usulan">[] }
 
 const angkaBulan = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
 const bulat = (v: number) => Math.round(v * 100) / 100;
@@ -124,11 +137,18 @@ export function useKalenderPerabasan(ulp: string, tahun: number, bulanWo: string
     }));
   }, [jawab, siklusUlp]);
 
-  const simpanSiklus = async (u: string, bulan: number, oleh: string) => {
-    const { error } = await supabaseBrowser.rpc("simpan_perabasan_siklus", { p_ulp: u, p_bulan: bulan, p_oleh: oleh });
+  /** Mutasi lalu muat ulang kalender — padanan mengubah banyak baris sekaligus. */
+  const jalankan = async (fn: string, args: Record<string, unknown>) => {
+    const { error } = await supabaseBrowser.rpc(fn, args);
     if (error) throw new Error(error.message);
     setNonce((n) => n + 1);
   };
+  const simpanSiklus = (u: string, bulan: number, oleh: string) =>
+    jalankan("simpan_perabasan_siklus", { p_ulp: u, p_bulan: bulan, p_oleh: oleh });
+  const padankan = (lama: string, baru: string[], oleh: string) =>
+    jalankan("padankan_segmen", { p_lama: lama, p_baru: baru, p_oleh: oleh });
+  const batalkanPadanan = (lama: string, oleh: string) =>
+    jalankan("batalkan_padanan_segmen", { p_lama: lama, p_oleh: oleh });
 
-  return { loading: !segar, galat, penyulang, siklusUlp, simpanSiklus };
+  return { loading: !segar, galat, penyulang, padanan: jawab?.padanan ?? [], siklusUlp, simpanSiklus, padankan, batalkanPadanan };
 }

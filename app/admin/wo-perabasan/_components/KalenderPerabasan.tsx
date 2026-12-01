@@ -9,6 +9,7 @@ import { BTN_PRIMARY, CARD, CHIP, CHIP_OFF, CHIP_ON, FIELD, PANEL_HEAD } from "@
 import { LABEL_SUMBER, labelSumber } from "@/lib/sumberSegmen";
 import { useKalenderPerabasan } from "../_hooks/useKalenderPerabasan";
 import BarisKalender, { km } from "./BarisKalender";
+import PadankanModal from "./PadankanModal";
 
 /**
  * Kalender rabas per penyulang (11 Nov 2026): bulan apa penyulang/segmen itu
@@ -48,6 +49,8 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
   const [hanyaUsulan, setHanyaUsulan] = useState(false);
   const [sumber, setSumber] = useState("");
   const [pilih, setPilih] = useState<Set<string>>(new Set());
+  /** "ULP|PENYULANG" yang modal Padankan-nya terbuka. */
+  const [padan, setPadan] = useState<string | null>(null);
 
   const daftarUlp = useMemo(() => [...new Set(d.penyulang.map((p) => p.ulp))].sort(), [d.penyulang]);
   const hitungSumber = useMemo(() => {
@@ -68,6 +71,13 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
   const kmPilih = dipilih.reduce((a, s) => a + (s.km ?? 0), 0);
   const nPenyulangPilih = new Set(dipilih.map((s) => `${s.ulp}|${s.penyulang}`)).size;
 
+  const adaPadanan = useMemo(() => new Set(d.padanan.map((x) => `${x.ulp}|${x.penyulang}`)), [d.padanan]);
+  const oleh = user.name ?? user.email ?? "";
+  /** Toast + true/false — modal menutup pilihannya hanya bila berhasil. */
+  const aksi = async (fn: () => Promise<void>, ok: string) => {
+    try { await fn(); toast.success(ok); return true; } catch (e) { toast.error(e instanceof Error ? e.message : "Gagal"); return false; }
+  };
+
   const bolehAtur = (u: string) => user.role === "UP3" || (user.role === "admin" && user.unit?.toUpperCase() === u);
   const ubahPilih = (id: string[], aktif: boolean) =>
     setPilih((p) => { const n = new Set(p); for (const x of id) { if (aktif) n.add(x); else n.delete(x); } return n; });
@@ -75,7 +85,7 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
 
   const ubahSiklus = async (u: string, bulan: number) => {
     try {
-      await d.simpanSiklus(u, bulan, user.name ?? user.email ?? "");
+      await d.simpanSiklus(u, bulan, oleh);
       toast.success(`Siklus rabas ${u}: ${bulan} bulan`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menyimpan siklus");
@@ -155,6 +165,7 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
                   tampilUlp={daftarUlp.length > 1} tampilSumber={!sumber}
                   pilih={bolehAtur(p.ulp) && (!ulpPilih || ulpPilih === p.ulp) ? pilih : null}
                   onPilih={ubahPilih}
+                  onPadankan={bolehAtur(p.ulp) && (p.campur || adaPadanan.has(`${p.ulp}|${p.penyulang}`)) ? () => setPadan(`${p.ulp}|${p.penyulang}`) : undefined}
                 />
               ))}
               {tampil.length === 0 && (
@@ -165,6 +176,18 @@ export default function KalenderPerabasan({ ulp, tahun, onSusun }: Props) {
         </div>
       )}
     </div>
+
+      {padan && (
+        <PadankanModal
+          ulp={padan.split("|")[0]}
+          penyulang={padan.slice(padan.indexOf("|") + 1)}
+          segmen={d.penyulang.filter((p) => `${p.ulp}|${p.penyulang}` === padan).flatMap((p) => p.segmen)}
+          padanan={d.padanan.filter((x) => `${x.ulp}|${x.penyulang}` === padan)}
+          onPadankan={(lama, baru) => aksi(() => d.padankan(lama, baru, oleh), "Segmen dipadankan — riwayat rabas diwariskan.")}
+          onBatal={(lama) => aksi(() => d.batalkanPadanan(lama, oleh), "Padanan dibatalkan.")}
+          onClose={() => setPadan(null)}
+        />
+      )}
 
       {/* Di luar kartu: kartu ber-overflow-hidden mematikan sticky. */}
       {dipilih.length > 0 && ulpPilih && (

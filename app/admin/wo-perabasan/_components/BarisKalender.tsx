@@ -37,9 +37,11 @@ interface Props {
   /** null = baris ini tidak bisa dipilih (bukan hak, atau ULP lain sedang dipilih). */
   pilih: Set<string> | null;
   onPilih: (id: string[], aktif: boolean) => void;
+  /** Diisi = penyulang ini bisa dipadankan (dua sumber / sudah ada padanan). */
+  onPadankan?: () => void;
 }
 
-export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSumber, pilih, onPilih }: Props) {
+export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSumber, pilih, onPilih, onPadankan }: Props) {
   const Panah = terbuka ? ChevronDown : ChevronRight;
   const idUsulan = p.usulan.map((s) => s.id);
   const nUsulanDipilih = pilih ? idUsulan.filter((id) => pilih.has(id)).length : 0;
@@ -67,6 +69,10 @@ export default function BarisKalender({ p, terbuka, onTukar, tampilUlp, tampilSu
           {p.campur && (
             <span title="Penyulang ini juga punya segmen dari sumber lain — jalur yang sama mungkin tercatat dua kali, km-nya tidak dijumlah"
               className="ml-1 inline-flex align-middle text-amber-600"><TriangleAlert size={12} /></span>
+          )}
+          {onPadankan && (
+            <button onClick={(e) => { e.stopPropagation(); onPadankan(); }}
+              className="ml-2 text-[10px] font-semibold text-brand-600 hover:underline">Padankan</button>
           )}
         </td>
         <td className={`${TD} text-right text-ink-soft whitespace-nowrap tabular-nums`}>{p.segmen.length} · {km(p.km)}</td>

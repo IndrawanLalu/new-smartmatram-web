@@ -85,6 +85,19 @@ fungsi lama (300 segmen, 1.500 item, 4 saringan ULP/tahun). Web: `lib/sumberSegm
 
 ### K2 — Padankan segmen (menghapus dobel di master)
 
+**Status 1 Des: DIKERJAKAN, belum di-commit.** K1 ter-commit bc54eaa.
+SQL `scripts/padanan-segmen.sql` (BELUM dijalankan). Isinya: kolom
+`segmen_warisan.padanan/oleh`, view `perabasan_item_milik`, tambalan definisi hidup
+`_riwayat_pekerjaan` (regex, tepat sekali), `perabasan_kalender` + daftar `padanan`,
+RPC `padankan_segmen` / `batalkan_padanan_segmen` (+ master_audit). Uji PGlite lulus:
+realisasi identik sebelum/sesudah/batal, warisan rabas + garansi, 13 penolakan, idempoten.
+Web: `PadankanModal.tsx`, tombol "Padankan" di baris kalender (dua sumber / sudah ada
+padanan). Snapshot produksi sebelum K2 (rekap_kinerja 2026 ×5 ULP + realisasi_rentang)
+disimpan di scratchpad sesi `snapshot-sebelum-K2.json` untuk dibandingkan setelah padanan pertama.
+Data 1 Des: 424 calon segmen lama; tertahan 71 rabas berjalan, 2 JTM belum disetujui,
+42 WO JTM terbuka. Catatan: warisan juga berlaku untuk Pecah/Gabung (15 baris) →
+potongan pecah kini ikut mewarisi rabas di kalender.
+
 **Syarat user (1 Des): realisasi inspeksi/perabasan bulan-bulan sebelumnya TIDAK BOLEH
 berubah.** Sudah diperiksa di `_rekap_kinerja` (wo-pemerataan-tunggakan.sql):
 - Perabasan: WO dan realisasi = `sum(wo_perabasan_item.panjang_km)`, yaitu km yang
