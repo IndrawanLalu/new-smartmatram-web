@@ -393,15 +393,16 @@ export default function DetailGangguanPage() {
     [filtered, halamanAman],
   );
 
-  /** Non CT pada hasil saringan sekarang (semua halaman, bukan hanya yang tampil). */
-  const nonTersaring = () => filtered.filter((f) => !f.ct.isCT).map((f) => f.row);
+  /** Laporan pada hasil saringan sekarang (semua halaman, bukan hanya yang tampil).
+   *  Ikut chip Non CT / CT / Semua (1 Des 2026: dulu selalu Non CT saja, sehingga
+   *  chip Semua tetap hanya memasukkan Non CT ke antrian). */
+  const barisTersaring = () => filtered.map((f) => f.row);
 
-  /** Koreksi massal: laporan Non CT yang belum dikoreksi diberi durasi default.
+  /** Koreksi massal: laporan hasil saringan yang belum dikoreksi diberi durasi default.
    *  Laporan yang RPT/RCT aslinya sudah lebih cepat dilewati (aturan user 19 Nov). */
   async function koreksiMassal() {
     const { durs, korektor, minRpt } = loadSettings();
-    const nonCt = nonTersaring();
-    const belum = nonCt.filter((r) => !koreksiMap.has(String(r.no_laporan ?? "")));
+    const belum = barisTersaring().filter((r) => !koreksiMap.has(String(r.no_laporan ?? "")));
     const siap: NonNullable<ReturnType<typeof bangunKoreksi>>[] = [];
     const rinciLewat: string[] = [];
     let nBatas = 0, nCepat = 0, nLapor = 0, tidakPerlu = 0;
@@ -452,7 +453,7 @@ export default function DetailGangguanPage() {
   /** Kosongkan antrian: hapus koreksi "Masuk antrian" (belum di APKT) pada saringan
    *  sekarang — mis. durasi default salah — lalu bisa "Koreksi semua" ulang. */
   async function kosongkanAntrian() {
-    const nos = nonTersaring()
+    const nos = barisTersaring()
       .map((r) => koreksiMap.get(String(r.no_laporan ?? "")))
       .filter((k): k is KoreksiRow => Boolean(k) && !k?.apkt_masuk_at)
       .map((k) => k.no_laporan);
@@ -489,7 +490,7 @@ export default function DetailGangguanPage() {
     const daftar: ItemApkt[] = [];
     const rinciLewat: string[] = [];
     let nBatas = 0, nCepat = 0;
-    for (const r of nonTersaring()) {
+    for (const r of barisTersaring()) {
       const k = koreksiMap.get(String(r.no_laporan ?? ""));
       if (!k || k.apkt_masuk_at) continue;
       const alasan = alasanTolakTersimpan(k, minRpt);
@@ -813,22 +814,18 @@ export default function DetailGangguanPage() {
                 <X className="w-3 h-3" />
               </button>
             )}
-            {filterMode !== "ct" && (
-              <>
-                <button onClick={koreksiMassal} disabled={massal} className={BTN_GHOST}
-                  title="Laporan Non CT hasil saringan yang belum dikoreksi diberi durasi default">
-                  {massal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />} Koreksi semua (default)
-                </button>
-                <button onClick={salinAntrean} className={BTN_GHOST}
-                  title="Salin semua koreksi yang belum masuk APKT, lalu klik bookmark di halaman APKT">
-                  <ClipboardList className="w-3.5 h-3.5" /> Salin antrean APKT
-                </button>
-                <button onClick={kosongkanAntrian} disabled={massal} className={`${BTN_GHOST} text-red-700`}
-                  title="Hapus koreksi yang masih Masuk antrian (belum di APKT) pada saringan ini, supaya bisa dikoreksi ulang">
-                  <Trash2 className="w-3.5 h-3.5" /> Kosongkan antrian
-                </button>
-              </>
-            )}
+            <button onClick={koreksiMassal} disabled={massal} className={BTN_GHOST}
+              title="Laporan hasil saringan (ikut chip kategori) yang belum dikoreksi diberi durasi default">
+              {massal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />} Koreksi semua (default)
+            </button>
+            <button onClick={salinAntrean} className={BTN_GHOST}
+              title="Salin semua koreksi yang belum masuk APKT, lalu klik bookmark di halaman APKT">
+              <ClipboardList className="w-3.5 h-3.5" /> Salin antrean APKT
+            </button>
+            <button onClick={kosongkanAntrian} disabled={massal} className={`${BTN_GHOST} text-red-700`}
+              title="Hapus koreksi yang masih Masuk antrian (belum di APKT) pada saringan ini, supaya bisa dikoreksi ulang">
+              <Trash2 className="w-3.5 h-3.5" /> Kosongkan antrian
+            </button>
             <button onClick={handleDownloadCsv} className={BTN_GHOST}>
               <Download className="w-3.5 h-3.5" /> CSV
             </button>
@@ -933,7 +930,8 @@ export default function DetailGangguanPage() {
                         // sudah tersimpan di APKT = "Sudah dikoreksi".
                         const kor = koreksiMap.get(String(row.no_laporan ?? ""));
                         const diApkt = Boolean(kor?.apkt_masuk_at);
-                        const st = ct.isCT ? null : statusKoreksi(row, kor, aturan);
+                        // Semua kategori: koreksi massal & antrean juga ikut chip.
+                        const st = statusKoreksi(row, kor, aturan);
                         if (st?.status === "tidak") {
                           return (
                             <button
