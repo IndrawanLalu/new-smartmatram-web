@@ -32,6 +32,27 @@ export interface YantekRow {
   [key: string]: unknown;
 }
 
+/**
+ * Penugasan Khusus (P0) — APKT `detailCheckInCheckOutKhusus` (2 Des 2026).
+ * Satu nomor tugas (P…) tercatat sekali per personil yang piket (1–3 orang).
+ * Tanpa rating; tanggal dasarnya `waktu_catat`. `id_posko` disisipkan perintah
+ * konsol Smart (APKT tidak mengirimnya).
+ */
+export interface P0Row {
+  no_tugas?: string;
+  personil_yantek?: string;
+  nama_tugas?: string;
+  nama_regu?: string;
+  waktu_catat?: string;
+  durasi_wo?: number | null;
+  status_akhir?: string;
+  id_posko?: number;
+  [key: string]: unknown;
+}
+
+/** gangguan = yantek_harian · khusus = yantek_khusus_harian (P0). */
+export type JenisYantek = "gangguan" | "khusus";
+
 export interface DateSummary {
   date: string;
   label: string;
@@ -143,25 +164,51 @@ export function calcDurasiNyalaSmt(row: YantekRow): string | null {
  * Dipakai di pratinjau tempel DAN di server saat menyimpan, supaya jumlah yang
  * tampil sebelum Simpan sama dengan yang tersimpan.
  */
-export function satuPerPetugas<T extends Pick<YantekRow, "no_laporan" | "personil_yantek">>(rows: T[]): T[] {
+export function satuPerPetugas<T extends { no_laporan?: string; no_tugas?: string; personil_yantek?: string }>(rows: T[]): T[] {
   const sudah = new Set<string>();
   return rows.filter((r) => {
-    if (!r.no_laporan) return true;
-    const k = `${r.no_laporan}|${r.personil_yantek ?? ""}`;
+    // P0: nomor tugas (P…) menggantikan nomor laporan — aturannya sama.
+    const no = r.no_laporan ?? r.no_tugas;
+    if (!no) return true;
+    const k = `${no}|${r.personil_yantek ?? ""}`;
     if (sudah.has(k)) return false;
     sudah.add(k);
     return true;
   });
 }
 
-export function parseInput(raw: string): { rows: YantekRow[]; error: string | null } {
+/** Jenis tarikan dikenali dari isinya: P0 punya `no_tugas`, WO gangguan `no_laporan`. */
+export function parseInput(raw: string): { rows: YantekRow[]; jenis: JenisYantek; error: string | null } {
+  const hasil = parseLarik(raw);
+  if (hasil.error || hasil.rows.length === 0) return { ...hasil, jenis: "gangguan" };
+  const p0 = hasil.rows.filter((x) => "no_tugas" in x).length;
+  if (p0 > 0 && p0 < hasil.rows.length) {
+    return { rows: [], jenis: "gangguan", error: "Isi bercampur: sebagian Penugasan Khusus (no_tugas), sebagian WO gangguan. Tempel satu jenis saja." };
+  }
+  return { ...hasil, jenis: p0 > 0 ? "khusus" : "gangguan" };
+}
+
+/** Tanggal dasar baris: waktu lapor (WO gangguan) atau waktu catat (P0). */
+export const tanggalBaris = (r: { waktu_lapor?: string; waktu_catat?: string }) => r.waktu_lapor ?? r.waktu_catat;
+
+/** Jumlah nomor tugas P0 per nama petugas (nama = extractNama, sama dengan WO gangguan). */
+export function p0PerPetugas(rows: P0Row[]): Map<string, number> {
+  const tugas = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const nama = extractNama(r.personil_yantek ?? "—");
+    (tugas.get(nama) ?? tugas.set(nama, new Set()).get(nama)!).add(r.no_tugas ?? JSON.stringify(r));
+  }
+  return new Map([...tugas].map(([nama, set]) => [nama, set.size]));
+}
+
+function parseLarik(raw: string): { rows: YantekRow[]; error: string | null } {
   if (!raw.trim()) return { rows: [], error: null };
   try {
     // Yang ditempel biasanya larik dari `copy(yantekData)`. Tapi sejak APKT
     // membungkus hasilnya (`{ data, totalCount }`, 24 Sep 2026), respons utuh
     // juga sering ikut tertempel — dibuka di sini daripada ditolak.
     let parsed = JSON.parse(raw);
-    for (const kunci of ["data", "detailCheckInCheckOutIndividu", "data"]) {
+    for (const kunci of ["data", "detailCheckInCheckOutIndividu", "detailCheckInCheckOutKhusus", "data"]) {
       if (!Array.isArray(parsed) && parsed && typeof parsed === "object" && kunci in parsed) {
         parsed = parsed[kunci];
       }

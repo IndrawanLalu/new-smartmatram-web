@@ -9,7 +9,8 @@
 
 export const JENIS_LAPORAN = [
   { kunci: "rekap-kinerja", label: "Rekap Kinerja Pelayanan Teknik", keterangan: "11 jenis pekerjaan: WO, SLA, realisasi, capaian.", per: "bulan" },
-  { kunci: "rating-yantek", label: "Rekap Rating Yantek per Petugas", keterangan: "Rating bintang 1–5 per petugas, dari data APKT.", per: "bulan" },
+  // Kunci tetap "rating-yantek" (tautan lama); nama tampil "Rekap Performa" sejak 2 Des 2026.
+  { kunci: "rating-yantek", label: "Rekap Performa Yantek per Petugas", keterangan: "WO gangguan, Penugasan Khusus (P0), rata-rata per hari, dan rating bintang 1–5 per petugas, dari data APKT.", per: "bulan" },
   { kunci: "realisasi-harian", label: "Realisasi Harian SMART Mataram", keterangan: "11 jenis pekerjaan × 4 ULP: hari itu dan total bulan berjalan.", per: "tanggal" },
 ] as const;
 

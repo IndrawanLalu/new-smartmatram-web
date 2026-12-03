@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, Copy, Terminal } from "lucide-react";
-import { BTN_GHOST, CARD, EYEBROW, FIELD } from "@/app/admin/_ui";
-import { POSKO_MAP } from "../_lib/yantek";
+import { BTN_GHOST, CARD, CHIP, CHIP_OFF, CHIP_ON, EYEBROW, FIELD } from "@/app/admin/_ui";
+import { POSKO_MAP, type JenisYantek } from "../_lib/yantek";
 
 /** Query GraphQL APKT untuk data yantek (1 baris, supaya bisa ditempel utuh).
  *
@@ -12,12 +12,22 @@ import { POSKO_MAP } from "../_lib/yantek";
  *  mengirim halaman pertama, dan kekurangannya tidak kelihatan di mana pun. */
 const GQL = `query detailCheckInCheckOutIndividu($dateFrom: Date!, $dateTo: Date!, $idPosko: [Int], $idUid: [Int], $idUp3: [Int], $personilYantek: String!, $userRegu: String!, $skip: Int, $take: Int, $requireTotalCount: Boolean) { detailCheckInCheckOutIndividu(dateFrom: $dateFrom, dateTo: $dateTo, idPosko: $idPosko, idUid: $idUid, idUp3: $idUp3, personilYantek: $personilYantek, userRegu: $userRegu, skip: $skip, take: $take, requireTotalCount: $requireTotalCount) { data { id id_uid nama_uid id_up3 nama_up3 id_posko nama_posko media pembuat_laporan dispatch_by durasi_waktu_dispatch user_regu nama_regu personil_yantek shift check_in_petugas no_laporan durasi_wo waktu_lapor waktu_dispatch waktu_perjalanan waktu_nyala_sementara waktu_nyala waktu_selesai waktu_response check_out_petugas durasi_menit_response durasi_menit_recovery rating jml_pelanggan_padam fasilitas sub_fasilitas peralatan dampak_kerusakan kelompok_penyebab cuaca keterangan_pelapor keterangan penyebab tindakan status_akhir referensi_marking blth durasi_menit_perjalanan } totalCount } }`;
 
+/** Penugasan Khusus (P0) — kembaran query di atas, filter sama (2 Des 2026).
+ *  Hasilnya tidak membawa id_posko; perintah konsol menyisipkannya. */
+const GQL_KHUSUS = `query detailCheckInCheckOutKhusus($dateFrom: Date!, $dateTo: Date!, $idPosko: [Int], $idUid: [Int], $idUp3: [Int], $personilYantek: String!, $userRegu: String!, $skip: Int, $take: Int, $requireTotalCount: Boolean) { detailCheckInCheckOutKhusus(dateFrom: $dateFrom, dateTo: $dateTo, idPosko: $idPosko, idUid: $idUid, idUp3: $idUp3, personilYantek: $personilYantek, userRegu: $userRegu, skip: $skip, take: $take, requireTotalCount: $requireTotalCount) { data { durasi_wo durasi_wo_time id keterangan keterangan_selesai nama_catat_oleh nama_posko nama_regu nama_selesai_oleh nama_tugas nama_uid nama_up3 no_referensi no_tugas personil_yantek shift status_akhir waktu_catat waktu_login waktu_logout waktu_nyala waktu_nyala_sementara waktu_perjalanan waktu_recovery waktu_response } totalCount } }`;
+
+const JENIS: { kunci: JenisYantek; label: string; query: string; akar: string }[] = [
+  { kunci: "gangguan", label: "WO Gangguan", query: GQL, akar: "detailCheckInCheckOutIndividu" },
+  { kunci: "khusus", label: "Penugasan Khusus (P0)", query: GQL_KHUSUS, akar: "detailCheckInCheckOutKhusus" },
+];
+
 /** Batas satu tarikan. ⚠ Sebulan satu posko sudah mencapai 4.421 baris (Juli
  *  2026) — dekat sekali dengan batas ini. Kalau terlewati, console menampilkan
  *  "baru X dari Y baris"; tarik ulang dengan rentang tanggal yang lebih pendek. */
 const TAKE = 5000;
 
-function buildSnippet(from: string, to: string, idPosko: number): string {
+function buildSnippet(from: string, to: string, idPosko: number, jenis: JenisYantek): string {
+  const j = JENIS.find((x) => x.kunci === jenis)!;
   const vars = {
     dateFrom: from,
     dateTo: to,
@@ -31,7 +41,7 @@ function buildSnippet(from: string, to: string, idPosko: number): string {
     take: TAKE,
     requireTotalCount: true,
   };
-  return `fetch("https://new-apktservice.pln.co.id:32183/graphql",{method:"POST",headers:{accept:"application/json","content-type":"application/json"},body:JSON.stringify({query:${JSON.stringify(GQL)},variables:${JSON.stringify(vars)}})}).then(r=>r.json()).then(d=>{if(d.errors){console.error("❌ APKT menolak:",d.errors);return;}const h=d.data.detailCheckInCheckOutIndividu;const a=h.data;window.yantekData=JSON.stringify(a);if(h.totalCount>a.length)console.warn("⚠ Baru "+a.length+" dari "+h.totalCount+" baris. Persempit rentang tanggal lalu tarik lagi.");console.log("✅ "+a.length+" baris siap. Sekarang ketik:  copy(yantekData)  lalu Enter, lalu paste di Smart.");}).catch(e=>console.error(e));`;
+  return `fetch("https://new-apktservice.pln.co.id:32183/graphql",{method:"POST",headers:{accept:"application/json","content-type":"application/json"},body:JSON.stringify({query:${JSON.stringify(j.query)},variables:${JSON.stringify(vars)}})}).then(r=>r.json()).then(d=>{if(d.errors){console.error("❌ APKT menolak:",d.errors);return;}const h=d.data.${j.akar};const a=h.data${jenis === "khusus" ? `.map(x=>({...x,id_posko:${idPosko}}))` : ""};window.yantekData=JSON.stringify(a);if(h.totalCount>a.length)console.warn("⚠ Baru "+a.length+" dari "+h.totalCount+" baris. Persempit rentang tanggal lalu tarik lagi.");console.log("✅ "+a.length+" baris ${j.label} siap. Sekarang ketik:  copy(yantekData)  lalu Enter, lalu paste di Smart.");}).catch(e=>console.error(e));`;
 }
 
 /** Tanggal hari ini & awal bulan, format YYYY-MM-DD. */
@@ -54,8 +64,9 @@ export default function KonsolPanel({ unit, bukaAwal = false }: KonsolPanelProps
   const [idPosko, setIdPosko] = useState(poskoTersedia[0]?.idPosko ?? 441501);
   const [tersalin, setTersalin] = useState(false);
   const [buka, setBuka] = useState(bukaAwal);
+  const [jenis, setJenis] = useState<JenisYantek>("gangguan");
 
-  const snippet = useMemo(() => buildSnippet(from, to, idPosko), [from, to, idPosko]);
+  const snippet = useMemo(() => buildSnippet(from, to, idPosko, jenis), [from, to, idPosko, jenis]);
 
   async function salin() {
     await navigator.clipboard.writeText(snippet);
@@ -84,6 +95,14 @@ export default function KonsolPanel({ unit, bukaAwal = false }: KonsolPanelProps
 
       {!buka ? null : (
       <div className="px-4 pb-4 border-t border-line pt-3">
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <span className={EYEBROW}>Jenis</span>
+        {JENIS.map((x) => (
+          <button key={x.kunci} onClick={() => setJenis(x.kunci)} className={`${CHIP} ${jenis === x.kunci ? CHIP_ON : CHIP_OFF}`}>
+            {x.label}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <div>
           <p className={EYEBROW}>Dari</p>

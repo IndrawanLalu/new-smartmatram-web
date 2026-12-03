@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseServer } from "@/lib/supabase-server";
 import { getCurrentUser } from "@/lib/auth";
 import { canSeeAllUnits } from "@/lib/roles";
-import { POSKO_MAP } from "@/app/admin/yantek/_lib/yantek";
+import { POSKO_MAP, type JenisYantek } from "@/app/admin/yantek/_lib/yantek";
 import { ambilRentang, ambilTanggal, daftarTanggal, hapusTanggal, simpanTanggal } from "@/lib/yantekStore";
 
 /**
@@ -18,6 +18,8 @@ import { ambilRentang, ambilTanggal, daftarTanggal, hapusTanggal, simpanTanggal 
  */
 
 const TGL = /^\d{4}-\d{2}-\d{2}$/;
+/** `jenis=khusus` = Penugasan Khusus (P0, tabel yantek_khusus_harian); selain itu WO gangguan. */
+const jenisDari = (v: unknown): JenisYantek => (v === "khusus" ? "khusus" : "gangguan");
 const sahTanggal = (d: string) => TGL.test(d) || d === "unknown";
 
 async function masuk() {
@@ -43,6 +45,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const date = searchParams.get("date");
   const month = searchParams.get("month");
+  const jenis = jenisDari(searchParams.get("jenis"));
 
   try {
     if (date) {
@@ -54,11 +57,11 @@ export async function GET(req: Request) {
       if (!/^\d{4}-\d{2}$/.test(month)) {
         return NextResponse.json({ error: "Format month harus YYYY-MM" }, { status: 400 });
       }
-      const isi = await ambilRentang(sb, `${month}-01`, `${month}-31`);
+      const isi = await ambilRentang(sb, `${month}-01`, `${month}-31`, jenis);
       return NextResponse.json({ rows: isi.flatMap((x) => x.rows) });
     }
 
-    return NextResponse.json(await daftarTanggal(sb));
+    return NextResponse.json(await daftarTanggal(sb, jenis));
   } catch (e) {
     return gagal(e);
   }
@@ -71,13 +74,13 @@ export async function POST(req: Request) {
   const { sb, user } = await masuk();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { date, label, rows } = (await req.json()) as { date: string; label: string; rows: unknown[] };
+  const { date, label, rows, jenis } = (await req.json()) as { date: string; label: string; rows: unknown[]; jenis?: string };
   if (!date || !sahTanggal(date) || !Array.isArray(rows)) {
     return NextResponse.json({ error: "date (YYYY-MM-DD) dan rows wajib diisi" }, { status: 400 });
   }
 
   try {
-    await simpanTanggal(sb, date, label ?? date, rows, user.id);
+    await simpanTanggal(sb, date, label ?? date, rows, user.id, jenisDari(jenis));
     return NextResponse.json({ ok: true, date, count: rows.length });
   } catch (e) {
     return gagal(e);
@@ -112,7 +115,7 @@ export async function DELETE(req: Request) {
   }
 
   try {
-    await hapusTanggal(sb, date, posko);
+    await hapusTanggal(sb, date, posko, jenisDari(searchParams.get("jenis")));
     return NextResponse.json({ ok: true });
   } catch (e) {
     return gagal(e);

@@ -1,6 +1,6 @@
 import "server-only";
 import { createSupabaseServer } from "@/lib/supabase-server";
-import { satuPerPetugas, type YantekRow } from "@/app/admin/yantek/_lib/yantek";
+import { satuPerPetugas, type JenisYantek } from "@/app/admin/yantek/_lib/yantek";
 
 /**
  * Penyimpanan data yantek APKT — tabel `yantek_harian`, satu baris per
@@ -16,9 +16,14 @@ import { satuPerPetugas, type YantekRow } from "@/app/admin/yantek/_lib/yantek";
  * tetap berpikir "per tanggal"; pemecahan per posko terjadi di sini.
  *
  * Galat DILEMPAR, tidak ditelan jadi daftar kosong — teknisaplikasi.md butir 6.
+ *
+ * Penugasan Khusus (P0, 2 Des 2026) memakai tabel kembar `yantek_khusus_harian`
+ * (scripts/yantek-khusus-harian.sql) — semua fungsi menerima `jenis`.
  */
 
 type Supa = Awaited<ReturnType<typeof createSupabaseServer>>;
+
+const TABEL: Record<JenisYantek, string> = { gangguan: "yantek_harian", khusus: "yantek_khusus_harian" };
 
 export interface RingkasTanggal {
   date: string;
@@ -40,12 +45,12 @@ const poskoDari = (row: unknown) => Number((row as { id_posko?: unknown })?.id_p
  * ±8 bulan — tanggal terbaru akan hilang dari daftar tanpa tanda
  * (teknisaplikasi.md butir 13).
  */
-export async function daftarTanggal(sb: Supa): Promise<RingkasTanggal[]> {
+export async function daftarTanggal(sb: Supa, jenis: JenisYantek = "gangguan"): Promise<RingkasTanggal[]> {
   const UKURAN = 1000;
   const peta = new Map<string, RingkasTanggal>();
   for (let mulai = 0; ; mulai += UKURAN) {
     const { data, error } = await sb
-      .from("yantek_harian")
+      .from(TABEL[jenis])
       .select("tanggal,id_posko,label,jumlah,disimpan_at")
       .order("tanggal")
       .order("id_posko")
@@ -95,12 +100,13 @@ export async function ambilRentang(
   sb: Supa,
   dari: string,
   sampai: string,
+  jenis: JenisYantek = "gangguan",
 ): Promise<{ tanggal: string; rows: unknown[] }[]> {
   const UKURAN = 20;
   const peta = new Map<string, unknown[]>();
   for (let mulai = 0; ; mulai += UKURAN) {
     const { data, error } = await sb
-      .from("yantek_harian")
+      .from(TABEL[jenis])
       .select("tanggal,rows")
       .gte("tanggal", dari)
       .lte("tanggal", sampai)
@@ -121,16 +127,16 @@ export async function ambilRentang(
  * Simpan tarikan satu tanggal. Barisnya dipecah per posko, dan tiap posko
  * MENGGANTI isi posko itu saja — tarikan ulang Ampenan tidak menyentuh Cakra.
  */
-export async function simpanTanggal(sb: Supa, tanggal: string, label: string, rows: unknown[], oleh: string) {
+export async function simpanTanggal(sb: Supa, tanggal: string, label: string, rows: unknown[], oleh: string, jenis: JenisYantek = "gangguan") {
   const perPosko = new Map<number, unknown[]>();
   // Dijaga di server juga — pemanggil lain (skrip, API langsung) tidak lewat
   // pratinjau tempel.
-  for (const r of satuPerPetugas(rows as YantekRow[])) {
+  for (const r of satuPerPetugas(rows as { no_laporan?: string; no_tugas?: string; personil_yantek?: string }[])) {
     const p = poskoDari(r);
     perPosko.set(p, [...(perPosko.get(p) ?? []), r]);
   }
   const sekarang = new Date().toISOString();
-  const { error } = await sb.from("yantek_harian").upsert(
+  const { error } = await sb.from(TABEL[jenis]).upsert(
     [...perPosko.entries()].map(([id_posko, isi]) => ({
       tanggal,
       id_posko,
@@ -145,8 +151,8 @@ export async function simpanTanggal(sb: Supa, tanggal: string, label: string, ro
 }
 
 /** Hapus satu tanggal — hanya posko yang disebut; tanpa posko = semua posko. */
-export async function hapusTanggal(sb: Supa, tanggal: string, idPosko?: number) {
-  let q = sb.from("yantek_harian").delete().eq("tanggal", tanggal);
+export async function hapusTanggal(sb: Supa, tanggal: string, idPosko?: number, jenis: JenisYantek = "gangguan") {
+  let q = sb.from(TABEL[jenis]).delete().eq("tanggal", tanggal);
   if (idPosko) q = q.eq("id_posko", idPosko);
   const { error } = await q;
   if (error) throw new Error(error.message);

@@ -14,12 +14,13 @@ const LEBAR_UTAMA = 1432;
 const KIRI_PANEL = KIRI_UTAMA + LEBAR_UTAMA + 20;
 const LEBAR_PANEL = G_LEBAR - KIRI_PANEL - 24;
 
-/** Kartu putih besar tempat tabel/grafik utama. Padding 14/16. */
-export function AreaUtama({ children }: { children: React.ReactNode }) {
+/** Kartu putih besar tempat tabel/grafik utama. Padding 14/16.
+ *  `geser` = lebar (px) yang dipindah ke Panel — pasangkan dengan nilai yang sama di Panel. */
+export function AreaUtama({ children, geser = 0 }: { children: React.ReactNode; geser?: number }) {
   return (
     <div
       style={{
-        position: "absolute", top: ATAS_ISI, left: KIRI_UTAMA, width: LEBAR_UTAMA, height: BAWAH_ISI - ATAS_ISI,
+        position: "absolute", top: ATAS_ISI, left: KIRI_UTAMA, width: LEBAR_UTAMA - geser, height: BAWAH_ISI - ATAS_ISI,
         display: "flex", flexDirection: "column", background: C.putih, borderRadius: 18, border: "1px solid #CFDDF0",
         padding: "14px 16px",
       }}
@@ -30,9 +31,9 @@ export function AreaUtama({ children }: { children: React.ReactNode }) {
 }
 
 /** Kolom kartu ringkasan di kanan. Kartu tanpa `tinggi` mengisi sisa ruang. */
-export function Panel({ children }: { children: React.ReactNode }) {
+export function Panel({ children, geser = 0 }: { children: React.ReactNode; geser?: number }) {
   return (
-    <div style={{ position: "absolute", top: ATAS_ISI, left: KIRI_PANEL, width: LEBAR_PANEL, height: BAWAH_ISI - ATAS_ISI, display: "flex", flexDirection: "column", gap: 13 }}>
+    <div style={{ position: "absolute", top: ATAS_ISI, left: KIRI_PANEL - geser, width: LEBAR_PANEL + geser, height: BAWAH_ISI - ATAS_ISI, display: "flex", flexDirection: "column", gap: 13 }}>
       {children}
     </div>
   );
@@ -103,12 +104,14 @@ interface KartuAngkaProps {
   tepi: string;
   /** 0–1; null = tanpa bilah porsi. */
   porsi: number | null;
+  /** Bawaan 130. */
+  tinggi?: number;
 }
 
 /** Angka besar + keterangan + bilah porsi. */
-export function KartuAngka({ ikon, ikonWarna, judul, nilai, keterangan, warna, latar, tepi, porsi }: KartuAngkaProps) {
+export function KartuAngka({ ikon, ikonWarna, judul, nilai, keterangan, warna, latar, tepi, porsi, tinggi = 130 }: KartuAngkaProps) {
   return (
-    <Kartu latar={latar} tepi={tepi} tinggi={130}>
+    <Kartu latar={latar} tepi={tepi} tinggi={tinggi}>
       <JudulKartu ikon={ikon} warna={ikonWarna} teks={judul} />
       <div style={{ display: "flex", alignItems: "baseline", gap: 14, marginTop: 2 }}>
         <div style={{ fontFamily: HURUF_JUDUL, fontSize: 60, fontWeight: 800, color: warna, lineHeight: 1 }}>{nilai}</div>

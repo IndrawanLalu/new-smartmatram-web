@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { AlertCircle, FileJson, Loader2, Save, X } from "lucide-react";
 import { BTN_PRIMARY, CARD } from "@/app/admin/_ui";
-import { fmtDateLabel, parseInput, toDateStr, type YantekRow } from "../_lib/yantek";
+import { fmtDateLabel, parseInput, tanggalBaris, toDateStr, type YantekRow } from "../_lib/yantek";
 import KonsolPanel from "./KonsolPanel";
 
 /**
@@ -13,6 +13,9 @@ import KonsolPanel from "./KonsolPanel";
  * saat menarik data baru, tapi memakan bagian layar paling berharga di setiap
  * kunjungan. Ditaruh di tab sendiri karena memang satu alur kerja — salin
  * perintah, jalankan di APKT, tempel hasilnya di kotak tepat di bawahnya.
+ *
+ * 2 Des 2026: juga Penugasan Khusus (P0). Jenisnya dikenali dari isi tempelan
+ * (`no_tugas`), dipecah per tanggal CATAT, dan disimpan ke tabel P0.
  */
 
 const PLACEHOLDER = `[ { "personil_yantek": "44150_NAMA", "rating": 5, "no_laporan": "G...", "waktu_lapor": "29/05/2026 10:00:00" }, ... ]`;
@@ -30,10 +33,11 @@ export default function AmbilDataTab({ unit, onTersimpan }: AmbilDataTabProps) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const { rows, error } = useMemo(() => parseInput(input), [input]);
+  const { rows, jenis, error } = useMemo(() => parseInput(input), [input]);
+  const p0 = jenis === "khusus";
 
   const tanggal = useMemo(
-    () => [...new Set(rows.flatMap((r) => (r.waktu_lapor ? [toDateStr(r.waktu_lapor)] : [])))].sort(),
+    () => [...new Set(rows.flatMap((r) => { const t = tanggalBaris(r); return t ? [toDateStr(t)] : []; }))].sort(),
     [rows],
   );
 
@@ -52,7 +56,8 @@ export default function AmbilDataTab({ unit, onTersimpan }: AmbilDataTabProps) {
 
     const grup: Record<string, YantekRow[]> = {};
     for (const row of rows) {
-      const d = row.waktu_lapor ? toDateStr(row.waktu_lapor) : "unknown";
+      const t = tanggalBaris(row);
+      const d = t ? toDateStr(t) : "unknown";
       if (!grup[d]) grup[d] = [];
       grup[d].push(row);
     }
@@ -63,7 +68,7 @@ export default function AmbilDataTab({ unit, onTersimpan }: AmbilDataTabProps) {
         const res = await fetch("/api/yantek", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ date, label, rows: isi }),
+          body: JSON.stringify({ date, label, rows: isi, jenis }),
         });
         if (!res.ok) {
           // Pesan server disertakan — "gagal menyimpan" saja tidak memberi tahu
@@ -93,7 +98,7 @@ export default function AmbilDataTab({ unit, onTersimpan }: AmbilDataTabProps) {
             <span className="text-sm font-semibold text-ink">Tempel Hasil JSON</span>
             {bisaSimpan && (
               <span className="text-xs text-green-700">
-                ✓ {rows.length} baris
+                ✓ {rows.length} baris {p0 ? "Penugasan Khusus (P0)" : "WO Gangguan"}
                 {tanggal.length === 1
                   ? ` — ${fmtDateLabel(tanggal[0])}`
                   : tanggal.length > 1
@@ -143,7 +148,8 @@ export default function AmbilDataTab({ unit, onTersimpan }: AmbilDataTabProps) {
 
         <p className="text-[11px] text-ink-muted mt-2">
           Rentang tanggal otomatis dipecah per hari saat disimpan, memakai kolom{" "}
-          <code className="font-mono">waktu_lapor</code>. Data tersimpan sebagai berkas di server
+          <code className="font-mono">waktu_lapor</code> (WO Gangguan) atau{" "}
+          <code className="font-mono">waktu_catat</code> (Penugasan Khusus). Jenisnya dikenali otomatis dari isi tempelan. Data tersimpan sebagai berkas di server
           VPS — tidak hilang walau halaman di-refresh.
         </p>
       </div>

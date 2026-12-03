@@ -25,6 +25,8 @@ export interface PdfStat {
   /** Hari BERTUGAS petugas ini — penyebut WO/Hari. */
   hariAktif: number;
   rataPerHari: number;
+  /** Penugasan Khusus (P0) yang diikuti petugas ini — dibagi hariAktif yang sama. */
+  p0: number;
 }
 
 export interface PdfGrandTotal {
@@ -63,7 +65,7 @@ const ABU = "#64748b";
 
 // A4 lanskap 842×595, margin 24 → lebar pakai 794.
 // Kolom dilonggarkan karena rating dan durasi tidak lagi berbagi satu halaman.
-const COL_DUR = { no: 26, nama: 210, total: 52, perhari: 56, rpt: 60, rct: 60, lwrpt: 62, lwrct: 62 } as const;
+const COL_DUR = { no: 26, nama: 210, total: 52, perhari: 56, p0: 52, p0hari: 56, rpt: 60, rct: 60, lwrpt: 62, lwrct: 62 } as const;
 const COL_RAT = { no: 26, nama: 230, total: 56, star: 56, avg: 60 } as const;
 
 const CHART_W = 372;
@@ -214,6 +216,7 @@ export default function YantekPdfDoc({
 }: Props) {
   const totalLewatRpt = stats.reduce((a, x) => a + x.lewatRpt, 0);
   const totalLewatRct = stats.reduce((a, x) => a + x.lewatRct, 0);
+  const totalP0 = stats.reduce((a, x) => a + x.p0, 0);
   const perHari = (n: number) => (hariRentang > 0 ? (n / hariRentang).toFixed(1) : "—");
 
   // Halaman rating diurutkan dari bintang 5 terbanyak, halaman durasi dari
@@ -301,7 +304,7 @@ export default function YantekPdfDoc({
         />
         <Text style={s.seksiJudul}>
           Ambang SLA: RPT {sla.response} mnt · RCT {sla.recovery} mnt — angka merah melewati ambang ·
-          WO/Hari dihitung per hari bertugas masing-masing petugas
+          WO/Hari & P0/Hari dihitung per hari bertugas masing-masing petugas · P0 = Penugasan Khusus
         </Text>
 
         <View style={s.thRow} fixed>
@@ -309,6 +312,8 @@ export default function YantekPdfDoc({
           <C w={COL_DUR.nama}><Text style={s.th}>Nama Petugas</Text></C>
           <C w={COL_DUR.total} align="center"><Text style={s.th}>Total WO</Text></C>
           <C w={COL_DUR.perhari} align="center"><Text style={s.th}>WO / Hari</Text></C>
+          <C w={COL_DUR.p0} align="center"><Text style={s.th}>Total P0</Text></C>
+          <C w={COL_DUR.p0hari} align="center"><Text style={s.th}>P0 / Hari</Text></C>
           <C w={COL_DUR.rpt} align="center"><Text style={s.th}>Median RPT</Text></C>
           <C w={COL_DUR.rct} align="center"><Text style={s.th}>Median RCT</Text></C>
           <C w={COL_DUR.lwrpt} align="center"><Text style={s.th}>Lewat RPT</Text></C>
@@ -324,6 +329,12 @@ export default function YantekPdfDoc({
               <C w={COL_DUR.total} align="center"><Text style={s.cBold}>{x.totalWO}</Text></C>
               <C w={COL_DUR.perhari} align="center">
                 <Text style={s.cNo}>{x.hariAktif > 0 ? x.rataPerHari.toFixed(1) : "—"}</Text>
+              </C>
+              <C w={COL_DUR.p0} align="center">
+                {x.p0 > 0 ? <Text style={s.cBold}>{x.p0}</Text> : <Text style={s.cDim}>—</Text>}
+              </C>
+              <C w={COL_DUR.p0hari} align="center">
+                <Text style={s.cNo}>{x.hariAktif > 0 && x.p0 > 0 ? (x.p0 / x.hariAktif).toFixed(1) : "—"}</Text>
               </C>
               <C w={COL_DUR.rpt} align="center">
                 <Text style={x.medRpt > sla.response ? s.cMerah : s.cBold}>{num(x.medRpt)}</Text>
@@ -350,6 +361,10 @@ export default function YantekPdfDoc({
               di kolom yang sama membuatnya terbaca sebagai penjumlahan, padahal
               bukan. Angka unit ada di kotak ringkasan halaman 1. */}
           <C w={COL_DUR.perhari} align="center"><Text style={s.cDim}>—</Text></C>
+          {/* Jumlah per petugas, sama dengan Total WO — bukan jumlah nomor tugas
+              (satu tugas bisa diikuti 1–3 personil). */}
+          <C w={COL_DUR.p0} align="center"><Text style={s.cBold}>{totalP0}</Text></C>
+          <C w={COL_DUR.p0hari} align="center"><Text style={s.cDim}>—</Text></C>
           <C w={COL_DUR.rpt} align="center"><Text style={s.cBold}>{num(ringkas.medRpt)}</Text></C>
           <C w={COL_DUR.rct} align="center"><Text style={s.cBold}>{num(ringkas.medRct)}</Text></C>
           <C w={COL_DUR.lwrpt} align="center"><Text style={s.cMerah}>{totalLewatRpt}</Text></C>

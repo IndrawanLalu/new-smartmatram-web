@@ -33,10 +33,12 @@ interface BingkaiProps {
   meta: Meta[];
   /** Isi pita putih di bawah header — cara membaca laporan. */
   keterangan: React.ReactNode;
+  /** "2 Des 2026 12.30" (kiniWita) — tampil kecil di bawah "SMART Mataram" pada footer. */
+  dibuat?: string;
   children: React.ReactNode;
 }
 
-export function Bingkai({ gambar, unit, judul, judulAksen, meta, keterangan, children }: BingkaiProps) {
+export function Bingkai({ gambar, unit, judul, judulAksen, meta, keterangan, dibuat, children }: BingkaiProps) {
   return (
     <div
       style={{
@@ -56,7 +58,7 @@ export function Bingkai({ gambar, unit, judul, judulAksen, meta, keterangan, chi
         {keterangan}
       </div>
       {children}
-      <Footer logoSmart={gambar.logoSmart} />
+      <Footer logoSmart={gambar.logoSmart} dibuat={dibuat} />
     </div>
   );
 }
@@ -131,7 +133,7 @@ const NILAI: [NamaIkon, string, string][] = [
   ["hati", "Pelayanan Prima", "Untuk pelanggan"],
 ];
 
-function Footer({ logoSmart }: { logoSmart: string }) {
+function Footer({ logoSmart, dibuat }: { logoSmart: string; dibuat?: string }) {
   return (
     <div
       style={{
@@ -159,7 +161,10 @@ function Footer({ logoSmart }: { logoSmart: string }) {
       <div style={{ position: "absolute", top: -10, height: TINGGI_FOOTER + 20, left: 1482, width: 560, background: C.navy, transform: "skewX(-38deg)" }} />
       <div style={{ position: "absolute", right: 46, top: 0, height: TINGGI_FOOTER, display: "flex", alignItems: "center", gap: 14, color: C.putih }}>
         <img src={logoSmart} width={66} height={66} alt="" />
-        <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: 0.3 }}>SMART Mataram</div>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: 0.3 }}>SMART Mataram</div>
+          {dibuat && <div style={{ fontSize: 16, fontWeight: 600, opacity: 0.85, marginTop: 2 }}>{`Diunduh ${dibuat} WITA`}</div>}
+        </div>
       </div>
     </div>
   );

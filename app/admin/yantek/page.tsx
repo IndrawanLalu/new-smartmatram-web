@@ -10,8 +10,8 @@ import { canManageSettings, canSeeAllUnits } from "@/lib/roles";
 import { BTN_GHOST, CARD, CHIP, CHIP_OFF, CHIP_ON, EYEBROW } from "@/app/admin/_ui";
 import {
   buildDurasiPerPetugas, buildStats, durasiSah, extractPrefix, hariDalamBulan,
-  jumlahHariBerdata, median, medianPerHari, MONTHS_ID, POSKO_MAP, toDateStr,
-  type DateSummary, type Tab, type YantekRow,
+  jumlahHariBerdata, median, medianPerHari, MONTHS_ID, p0PerPetugas, POSKO_MAP, toDateStr,
+  type DateSummary, type P0Row, type Tab, type YantekRow,
 } from "./_lib/yantek";
 import { useYantekSla } from "./_hooks/useYantekSla";
 import RekapTab from "./_components/RekapTab";
@@ -47,6 +47,8 @@ export default function YantekPage() {
 
   const [dates, setDates] = useState<DateSummary[]>([]);
   const [rowCache, setRowCache] = useState<Record<string, YantekRow[]>>({});
+  /** Penugasan Khusus (P0) per bulan "YYYY-MM" — dimuat bersama bulan WO gangguan. */
+  const [p0Cache, setP0Cache] = useState<Record<string, P0Row[]>>({});
   const [filterYear, setFilterYear] = useState("");
   const [filterMonth, setFilterMonth] = useState("");
   const [filterPosko, setFilterPosko] = useState<string | null>(null);
@@ -135,12 +137,14 @@ export default function YantekPage() {
     const daftar = bulanKurang.split(",");
     Promise.all(
       daftar.map(async (b) => {
-        const res = await fetch(`/api/yantek?month=${b}`);
-        return (await bacaJson(res)) as { rows: YantekRow[] };
+        const [res, resP0] = await Promise.all([fetch(`/api/yantek?month=${b}`), fetch(`/api/yantek?month=${b}&jenis=khusus`)]);
+        const p0 = ((await bacaJson(resP0)) as { rows: P0Row[] }).rows;
+        return { ...((await bacaJson(res)) as { rows: YantekRow[] }), bulan: b, p0 };
       }),
     ).then(
       (hasil) => {
         if (!hidup) return;
+        setP0Cache((p) => ({ ...p, ...Object.fromEntries(hasil.map((h) => [h.bulan, h.p0])) }));
         const grouped: Record<string, YantekRow[]> = {};
         for (const row of hasil.flatMap((h) => h.rows)) {
           const d = row.waktu_lapor ? toDateStr(row.waktu_lapor) : "unknown";
@@ -189,6 +193,18 @@ export default function YantekPage() {
   );
 
   const poskoRows = useMemo(() => activeRows.filter(cocokPosko), [activeRows, cocokPosko]);
+
+  /** P0 per nama petugas pada periode & posko yang sama dengan WO gangguan.
+   *  Hanya ditampilkan untuk petugas yang ada di WO gangguan (keputusan user 2 Des). */
+  const p0Petugas = useMemo(() => {
+    // Periode terpilih saja — cache juga memuat bulan pembanding SLA.
+    const baris = Object.values(p0Cache).flat().filter((r) => {
+      const t = r.waktu_catat ? toDateStr(r.waktu_catat) : "";
+      return (!filterYear || t.startsWith(filterYear)) && (!filterMonth || t.slice(5, 7) === filterMonth)
+        && (!filterPosko || extractPrefix(r.personil_yantek ?? "") === filterPosko);
+    });
+    return p0PerPetugas(baris);
+  }, [p0Cache, filterYear, filterMonth, filterPosko]);
 
   /** Baris bulan sebelumnya, filter posko sama — hanya untuk garis pembanding. */
   const bulanKey = filterYear && filterMonth ? `${filterYear}-${filterMonth}` : "";
@@ -269,6 +285,7 @@ export default function YantekPage() {
       // Cache dibuang: bulan yang baru ditimpa harus dibaca ulang, dan efek
       // pemuat per bulan mengisinya lagi sesuai filter.
       setRowCache({});
+      setP0Cache({});
       setBulanTermuat(new Set());
      
       if (tanggalTerakhir) {
@@ -318,6 +335,7 @@ export default function YantekPage() {
             lewatRct: d?.lewatRct ?? 0,
             hariAktif: d?.hariAktif ?? 0,
             rataPerHari: d?.rataPerHari ?? 0,
+            p0: p0Petugas.get(x.petugas) ?? 0,
           };
         })
         .sort((a, b) => (b.lewatRpt + b.lewatRct) - (a.lewatRpt + a.lewatRct) || b.totalWO - a.totalWO);
@@ -487,6 +505,7 @@ export default function YantekPage() {
                   <SlaTab
                     rows={poskoRows}
                     rowsLalu={rowsBulanLalu}
+                    p0={p0Petugas}
                     bulanKey={bulanKey}
                     sla={sla}
                     bisaAtur={canManageSettings(user.role)}
