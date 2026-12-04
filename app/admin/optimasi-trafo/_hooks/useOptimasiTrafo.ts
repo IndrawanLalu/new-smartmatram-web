@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { canSeeAllUnits, type CurrentUser } from "@/lib/roles";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import { perkecilFoto } from "@/lib/gambarSurvey/latar";
 
 /**
  * Optimasi Trafo — satu tabel untuk WO yang belum dikerjakan DAN catatan yang
@@ -161,6 +162,27 @@ export interface KoreksiOptimasi {
 }
 
 export type SaringStatus = "SEMUA" | StatusTabel;
+
+/** Gardu master yang dipilih admin untuk input di luar WO. */
+export interface GarduMaster {
+  kode: string;
+  ulp: string;
+  penyulang: string | null;
+  alamat: string | null;
+  kva: number | null;
+  noSeri: string | null;
+}
+
+/** Foto papan nama dari komputer: 1024 px / mutu 0,60, sama dengan HP
+ *  (teknisaplikasi.md butir 4), di folder yang sama dengan kiriman HP. */
+const unggahFotoPapan = async (f: File, jenis: "lama" | "baru") => {
+  const jalur = `optimasi/${Date.now()}-${jenis}.jpg`;
+  const { error } = await supabaseBrowser.storage
+    .from("inspections")
+    .upload(jalur, await perkecilFoto(f, 1024, 0.6), { contentType: "image/jpeg" });
+  if (error) throw new Error(`Foto papan nama ${jenis} gagal diunggah: ${error.message}`);
+  return supabaseBrowser.storage.from("inspections").getPublicUrl(jalur).data.publicUrl;
+};
 
 const UNIT = ["AMPENAN", "CAKRANEGARA", "GERUNG", "TANJUNG"];
 
@@ -502,7 +524,9 @@ export function useOptimasiTrafo(user: CurrentUser) {
   /** Koreksi admin — hanya selama menunggu verifikasi (dijaga server juga).
    *  Foto dan titik tidak disentuh dari web: keduanya bukti dari lapangan. */
   const koreksi = async (id: string, v: KoreksiOptimasi) => {
-    const { error } = await supabaseBrowser.rpc("ubah_optimasi_trafo", {
+    // Lewat pembungkus admin: tanggal yang diubah dibatasi awal bulan lalu
+    // s/d hari ini (4 Des 2026). HP tetap memanggil ubah_optimasi_trafo.
+    const { error } = await supabaseBrowser.rpc("koreksi_optimasi_trafo_admin", {
       p_id: id,
       p_kva_lama: v.kvaLama,
       p_kva_baru: v.kvaBaru,
@@ -518,7 +542,6 @@ export function useOptimasiTrafo(user: CurrentUser) {
       p_asal_ulp: v.asalUlp,
       p_tujuan_kode: v.tujuanKode,
       p_tujuan_ulp: v.tujuanUlp,
-      p_tgl_mutasi: v.tglOperasi,
       p_tgl_operasi: v.tglOperasi,
       p_catatan: v.catatan,
     });
@@ -558,6 +581,72 @@ export function useOptimasiTrafo(user: CurrentUser) {
     }));
   }, []);
 
+  /** Gardu di master untuk ULP itu — kode tidak unik lintas ULP. */
+  const cariGardu = async (kode: string, ulpGardu: string): Promise<GarduMaster | null> => {
+    const { data, error } = await supabaseBrowser
+      .from("gardu")
+      .select("kode,ulp,feeder,alamat,daya,no_seri")
+      .ilike("kode", kode.trim())
+      .ilike("ulp", ulpGardu)
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return null;
+    return {
+      kode: String(data.kode).toUpperCase(),
+      ulp: String(data.ulp).toUpperCase(),
+      penyulang: teks(data.feeder),
+      alamat: teks(data.alamat),
+      kva: angka(data.daya),
+      noSeri: teks(data.no_seri),
+    };
+  };
+
+  /** Input admin di luar WO (4 Des 2026). Tanggal boleh mundur sampai awal
+   *  bulan lalu — dijaga server. Masuk sebagai "Menunggu verifikasi"; kalau
+   *  gardunya punya WO terbuka, server mengaitkannya ke WO itu. */
+  const inputAdmin = async (g: GarduMaster, v: KoreksiOptimasi, fotoLama: File, fotoBaru: File, oleh: string) => {
+    const [urlLama, urlBaru] = await Promise.all([unggahFotoPapan(fotoLama, "lama"), unggahFotoPapan(fotoBaru, "baru")]);
+    const { data, error } = await supabaseBrowser.rpc("input_optimasi_trafo_admin", {
+      p_kode_gardu: g.kode,
+      p_ulp: g.ulp,
+      p_kva_lama: v.kvaLama,
+      p_kva_baru: v.kvaBaru,
+      p_no_seri_lama: v.noSeriLama,
+      p_no_seri_baru: v.noSeriBaru,
+      p_asal: v.asal,
+      p_tujuan: v.tujuan,
+      p_alasan: v.alasan,
+      p_foto_lama: urlLama,
+      p_foto_baru: urlBaru,
+      p_tgl_operasi: v.tglOperasi,
+      p_seri_lama_tak_terbaca: v.seriLamaTakTerbaca,
+      p_merk_baru: v.merkBaru,
+      p_tahun_baru: v.tahunBaru,
+      p_asal_kode: v.asalKode,
+      p_asal_ulp: v.asalUlp,
+      p_tujuan_kode: v.tujuanKode,
+      p_tujuan_ulp: v.tujuanUlp,
+      p_catatan: v.catatan,
+      p_nama: oleh,
+    });
+    if (error) throw new Error(error.message);
+    const hasil = data as { id: string; pengukuran_id: string | null };
+
+    // Tambal di tempat: baris baru masuk kalau cocok dengan penyaring yang
+    // sedang dipilih; WO yang dikaitkan server keluar dari "Belum dikerjakan".
+    const { data: r } = await supabaseBrowser.from("optimasi_trafo_daftar").select("*").eq("id", hasil.id).maybeSingle();
+    if (r) {
+      const c = petaCatatan(r);
+      const [t, b] = c.tglOperasi.split("-").map(Number);
+      if (t === tahun && (bulan === 0 || b === bulan) && (ulp === "SEMUA" || c.ulp === ulp)) {
+        setCatatan((p) => [c, ...p.filter((x) => x.id !== c.id)]);
+      }
+    }
+    if (hasil.pengukuran_id) setWo((p) => p.filter((w) => w.pengukuranId !== hasil.pengukuran_id));
+    return { terkaitWo: !!hasil.pengukuran_id };
+  };
+
   const simpanAlasan = async (a: AlasanRef, baru: boolean) => {
     const isi = { ...a, updated_at: new Date().toISOString() };
     const { error } = baru
@@ -572,5 +661,6 @@ export function useOptimasiTrafo(user: CurrentUser) {
     ulp, setUlp, daftarUlp, status, setStatus, cari, setCari,
     bulan, setBulan, tahun, setTahun, daftarTahun,
     muat, verifikasi, batalkan, kembalikan, batalkanWo, pastikanJejak, koreksi, ambilUsulan, simpanAlasan,
+    cariGardu, inputAdmin,
   };
 }

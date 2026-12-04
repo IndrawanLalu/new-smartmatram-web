@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Download, ListChecks, Loader2, Settings2, TriangleAlert } from "lucide-react";
+import { Download, ListChecks, Loader2, Plus, Settings2, TriangleAlert } from "lucide-react";
 import { useCurrentUser } from "@/app/admin/_context/UserContext";
 import { useOptimasiTrafo, STATUS_TABEL } from "./_hooks/useOptimasiTrafo";
 import TabelOptimasi from "./_components/TabelOptimasi";
 import DetailOptimasiModal from "./_components/DetailOptimasiModal";
 import PengaturanAlasan from "./_components/PengaturanAlasan";
+import InputOptimasiModal from "./_components/InputOptimasiModal";
 import IsiKepala from "@/app/admin/_kit/IsiKepala";
 import TabPil from "@/app/admin/_kit/TabPil";
 import IsiTopbar from "@/app/admin/_kit/IsiTopbar";
@@ -15,14 +16,15 @@ import { PilihPeriode, PilihUlp } from "@/app/admin/_kit/Saringan";
 import ChipSaring from "@/app/admin/_kit/ChipSaring";
 import { nadaStatus } from "@/lib/statusUi";
 import CatatanInfo from "@/app/admin/_kit/CatatanInfo";
+import { canManageSettings, canSeeAllUnits } from "@/lib/roles";
 
 /**
  * Optimasi Trafo — uprating/downrating kapasitas trafo.
  *
- * DICATAT DARI HP, DIPERIKSA & DIPUTUSKAN DI SINI. Tidak ada tombol "tambah"
- * di web: nomor seri dibaca dari papan nama, dan fotonya cuma berarti kalau
- * diambil di depan trafonya. Admin bisa mengoreksi salah input selama catatan
- * belum diverifikasi.
+ * DICATAT DARI HP, DIPERIKSA & DIPUTUSKAN DI SINI. Sejak 4 Des 2026 admin/UP3
+ * juga bisa "Input di luar WO" untuk pekerjaan yang tidak lewat HP — foto
+ * papan nama tetap wajib, tanggal boleh mundur sampai awal bulan lalu. Admin
+ * bisa mengoreksi salah input selama catatan belum diverifikasi.
  *
  * Bedanya dengan modul lain: memverifikasi di sini MENGUBAH MASTER GARDU.
  * Rencana lengkap: `rencana-optimasi-trafo.md`.
@@ -40,6 +42,7 @@ export default function OptimasiTrafoPage() {
   const [tab, setTab] = useState<TabKey>("daftar");
   const [kunciDetail, setKunciDetail] = useState<string | null>(null);
   const [mengunduh, setMengunduh] = useState(false);
+  const [input, setInput] = useState(false);
   const o = useOptimasiTrafo(user);
   const oleh = user.name ?? user.email ?? "";
 
@@ -87,11 +90,20 @@ export default function OptimasiTrafoPage() {
               onPilih={o.setStatus}
             />
 
+            {canManageSettings(user.role) && (
+              <button
+                onClick={() => setInput(true)}
+                className="ml-auto inline-flex items-center gap-2 h-9 px-4 rounded-xl border border-line bg-white text-[13px] font-semibold text-ink hover:bg-surface transition-colors"
+              >
+                <Plus size={13} /> Input di luar WO
+              </button>
+            )}
+
             <button
               onClick={() => void unduh()}
               disabled={o.loading || !!o.galat || o.baris.length === 0 || mengunduh}
               title="Mengunduh baris yang sedang tampil di tabel"
-              className="ml-auto inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-brand-600 text-white text-[13px] font-semibold shadow-sm hover:bg-brand-700 transition-colors disabled:opacity-40"
+              className={`${canManageSettings(user.role) ? "" : "ml-auto "}inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-brand-600 text-white text-[13px] font-semibold shadow-sm hover:bg-brand-700 transition-colors disabled:opacity-40`}
             >
               {mengunduh ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
               Download XLSX
@@ -127,6 +139,18 @@ export default function OptimasiTrafoPage() {
             <TabelOptimasi baris={o.baris} loading={o.loading} onDetail={(b) => setKunciDetail(b.kunci)} />
           )}
         </>
+      )}
+
+      {input && (
+        <InputOptimasiModal
+          ulpAwal={user.unit ?? "AMPENAN"}
+          bolehSemua={canSeeAllUnits(user.role)}
+          alasan={o.alasan}
+          oleh={oleh}
+          onTutup={() => setInput(false)}
+          cariGardu={o.cariGardu}
+          onSimpan={o.inputAdmin}
+        />
       )}
 
       {detail && (
