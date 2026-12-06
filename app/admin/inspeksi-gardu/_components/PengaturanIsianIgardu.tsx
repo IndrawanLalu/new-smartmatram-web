@@ -4,15 +4,20 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Save, Trash2 } from "lucide-react";
 import ModalShell from "@/app/admin/_components/ModalShell";
 import { useToast } from "@/app/admin/_components/Toast";
-import { BTN_GHOST, BTN_PRIMARY, CARD, EYEBROW, FIELD } from "@/app/admin/_ui";
+import { BTN_GHOST, BTN_PRIMARY, CARD, CHIP, CHIP_OFF, CHIP_ON, EYEBROW, FIELD } from "@/app/admin/_ui";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { ITEM_KOSONG, type ItemIsian, type OpsiIsian, type Prioritas, type TipeIsian, type useIsianIgardu } from "../_hooks/useIsianIgardu";
+import {
+  ITEM_KOSONG, type ItemIsian, type OpsiIsian, type PeranIsian, type Prioritas, type TierIsian, type TipeIsian, type useIsianIgardu,
+} from "../_hooks/useIsianIgardu";
+import PengaturanBatasSuhu from "./PengaturanBatasSuhu";
 
 /**
- * Isian lengkap Inspeksi Gardu Tier 1 (inspeksi-gardu-isian.sql): item per
- * bagian, pilihan + normal/tidak, prioritas temuannya, foto wajib, dan item
- * Pemeliharaan Gardu tujuannya. Berlaku di HP tanpa rilis aplikasi. Kode
- * tetap; tidak ada hapus — nonaktifkan saja.
+ * Isian lengkap Inspeksi Gardu Tier 1 (inspeksi-gardu-isian.sql) dan Tier 2
+ * (inspeksi-gardu-tier2-isian.sql, 6 Des 2026): item per bagian, pilihan +
+ * normal/tidak, prioritas temuannya, foto wajib, dan item Pemeliharaan Gardu
+ * tujuannya. Tier 2 menambah peran suhu (ambien / titik) dan batas Δ.
+ * Berlaku di HP tanpa rilis aplikasi. Kode tetap; tidak ada hapus —
+ * nonaktifkan saja.
  */
 
 interface Props {
@@ -28,12 +33,19 @@ const TIPE: { nilai: TipeIsian; label: string }[] = [
   { nilai: "tahanan", label: "Angka atau tidak ada (grounding)" },
 ];
 const PRIORITAS: Prioritas[] = ["Urgent", "Rawan", "Biasa"];
+const TIER: TierIsian[] = ["1", "2"];
+const PERAN: { nilai: PeranIsian; label: string }[] = [
+  { nilai: null, label: "Bukan suhu" },
+  { nilai: "ambien", label: "Suhu ambien (dasar Δ ambien)" },
+  { nilai: "suhu", label: "Suhu titik (dinilai Δ)" },
+];
 
 export default function PengaturanIsianIgardu({ o, bolehUbah, bolehSakelar, oleh }: Props) {
   const toast = useToast();
   const [itemHar, setItemHar] = useState<{ kode: string; nama: string; kelompok: string }[]>([]);
   const [sunting, setSunting] = useState<{ x: ItemIsian; baru: boolean } | null>(null);
   const [sibuk, setSibuk] = useState(false);
+  const [tier, setTier] = useState<TierIsian>("1");
 
   useEffect(() => {
     let hidup = true;
@@ -42,7 +54,8 @@ export default function PengaturanIsianIgardu({ o, bolehUbah, bolehSakelar, oleh
     return () => { hidup = false; };
   }, []);
 
-  const bagian = useMemo(() => [...new Set(o.item.map((i) => i.bagian))], [o.item]);
+  const daftar = useMemo(() => o.item.filter((i) => i.tier === tier), [o.item, tier]);
+  const bagian = useMemo(() => [...new Set(daftar.map((i) => i.bagian))], [daftar]);
   const namaHar = (k: string | null) => (k ? (itemHar.find((i) => i.kode === k)?.nama ?? k) : "—");
 
   const simpan = async () => {
@@ -72,14 +85,25 @@ export default function PengaturanIsianIgardu({ o, bolehUbah, bolehSakelar, oleh
     <div className={`${CARD} p-5 flex flex-col gap-4`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className={EYEBROW}>Isian Tier 1</p>
-          <p className="text-xs text-ink-soft mt-1 max-w-2xl">
-            Daftar yang diperiksa regu di HP, halaman per bagian. Pilihan yang <b>tidak normal</b> otomatis jadi temuan
-            dan masuk Perlu Perbaikan sebagai item pemeliharaan tujuannya. Isian berfoto wajib satu foto.
+          <div className="flex items-center gap-2">
+            {TIER.map((t) => (
+              <button key={t} onClick={() => setTier(t)} className={`${CHIP} ${tier === t ? CHIP_ON : CHIP_OFF}`}>
+                Isian Tier {t}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-ink-soft mt-2 max-w-2xl">
+            {tier === "1" ? (
+              <>Daftar yang diperiksa regu di HP, halaman per bagian. Pilihan yang <b>tidak normal</b> otomatis jadi temuan
+              dan masuk Perlu Perbaikan sebagai item pemeliharaan tujuannya. Isian berfoto wajib satu foto.</>
+            ) : (
+              <>Suhu per bagian, diukur dengan alat thermal. Isian bertanda <b>suhu titik</b> yang Δ-nya mencapai batas di
+              bawah otomatis jadi temuan. Isian berfoto = foto thermal bagian itu, berikut catatan pekerjaannya.</>
+            )}
           </p>
         </div>
         {bolehUbah && (
-          <button onClick={() => setSunting({ x: { ...ITEM_KOSONG, bagian: bagian[0] ?? "" }, baru: true })} className={BTN_GHOST}>
+          <button onClick={() => setSunting({ x: { ...ITEM_KOSONG, tier, bagian: bagian[0] ?? "" }, baru: true })} className={BTN_GHOST}>
             <Plus size={14} /> Tambah isian
           </button>
         )}
@@ -94,6 +118,13 @@ export default function PengaturanIsianIgardu({ o, bolehUbah, bolehSakelar, oleh
           {!bolehSakelar && " Hanya UP3."}
         </span>
       </label>
+
+      {tier === "2" && o.batasSuhu && (
+        <PengaturanBatasSuhu batas={o.batasSuhu} bolehUbah={bolehUbah} oleh={oleh} onSimpan={o.simpanBatasSuhu} />
+      )}
+      {tier === "2" && !o.loading && !o.batasSuhu && (
+        <p className="text-xs text-red-700">Jalankan scripts/inspeksi-gardu-tier2-isian.sql di Supabase dulu.</p>
+      )}
 
       {o.galat && <p className="text-xs text-red-700">{o.galat}</p>}
       {o.loading ? (
@@ -110,15 +141,16 @@ export default function PengaturanIsianIgardu({ o, bolehUbah, bolehSakelar, oleh
             </tr>
           </thead>
           <tbody>
-            {o.item.map((i) => (
+            {daftar.map((i) => (
               <tr key={i.kode} className={i.aktif ? "" : "opacity-50"}>
                 <td className="px-3 py-2 border-b border-line text-xs text-ink-soft">{i.bagian}</td>
                 <td className="px-3 py-2 border-b border-line">
                   <b className="text-ink">{i.nama}</b>
                   <span className="ml-1.5 text-[11px] text-ink-muted">
                     {i.tipe === "pilihan" ? "" : `${i.satuan ?? ""} `}
-                    {i.rincian.length > 0 ? `${i.perJurusan ? "per jurusan · " : ""}${i.rincian.join(" ")}` : ""}
-                    {i.foto ? " · berfoto" : ""}{i.wajib ? "" : " · boleh kosong"}{i.aktif ? "" : " · nonaktif"}
+                    {i.rincian.length > 0 ? `${i.perJurusan ? "per jurusan · " : ""}${i.rincian.join(", ")}` : ""}
+                    {i.peran === "ambien" ? " · ambien" : i.peran === "suhu" ? " · dinilai Δ" : ""}
+                    {i.foto ? (i.tier === "2" ? " · foto thermal" : " · berfoto") : ""}{i.wajib ? "" : " · boleh kosong"}{i.aktif ? "" : " · nonaktif"}
                   </span>
                 </td>
                 <td className="px-3 py-2 border-b border-line text-xs">
@@ -207,8 +239,18 @@ function FormIsian({ x, baru, bagian, itemHar, sibuk, onUbah, onBatal, onSimpan 
           <datalist id="igardu-bagian">{bagian.map((b) => <option key={b} value={b} />)}</datalist>
         </label>
         <label>
+          <span className={EYEBROW}>Tier</span>
+          <select value={x.tier} onChange={(e) => ubah({ tier: e.target.value as TierIsian })} className={`${FIELD} mt-1 block w-full`}>
+            {TIER.map((t) => <option key={t} value={t}>Tier {t}</option>)}
+          </select>
+        </label>
+        <label>
           <span className={EYEBROW}>Bentuk isian</span>
-          <select value={x.tipe} onChange={(e) => ubah({ tipe: e.target.value as TipeIsian })} className={`${FIELD} mt-1 block w-full`}>
+          <select
+            value={x.tipe}
+            onChange={(e) => ubah({ tipe: e.target.value as TipeIsian, peran: e.target.value === "angka" ? x.peran : null })}
+            className={`${FIELD} mt-1 block w-full`}
+          >
             {TIPE.map((t) => <option key={t.nilai} value={t.nilai}>{t.label}</option>)}
           </select>
         </label>
@@ -220,10 +262,18 @@ function FormIsian({ x, baru, bagian, itemHar, sibuk, onUbah, onBatal, onSimpan 
           </label>
         )}
         {x.tipe === "angka" && (
+          <RincianIsian rincian={x.rincian} onUbah={(rincian) => ubah({ rincian })} />
+        )}
+        {x.tipe === "angka" && x.tier === "2" && (
           <label>
-            <span className={EYEBROW}>Rincian (pisah spasi)</span>
-            <input value={x.rincian.join(" ")} onChange={(e) => ubah({ rincian: e.target.value.split(/\s+/).filter(Boolean) })}
-              placeholder="R S T N" className={`${FIELD} mt-1 block w-full font-mono`} />
+            <span className={EYEBROW}>Peran suhu</span>
+            <select
+              value={x.peran ?? ""}
+              onChange={(e) => ubah({ peran: (e.target.value || null) as PeranIsian })}
+              className={`${FIELD} mt-1 block w-full`}
+            >
+              {PERAN.map((p) => <option key={p.label} value={p.nilai ?? ""}>{p.label}</option>)}
+            </select>
           </label>
         )}
         <label>
@@ -299,5 +349,26 @@ function FormIsian({ x, baru, bagian, itemHar, sibuk, onUbah, onBatal, onSimpan 
         </button>
       </div>
     </ModalShell>
+  );
+}
+
+/** Rincian dipisah koma — namanya boleh berspasi ("Bushing sekunder").
+ *  Teks diketik apa adanya; dipecah saat diubah, supaya koma/spasi di ujung
+ *  tidak hilang ketika sedang mengetik. */
+function RincianIsian({ rincian, onUbah }: { rincian: string[]; onUbah: (r: string[]) => void }) {
+  const [teks, setTeks] = useState(rincian.join(", "));
+  return (
+    <label>
+      <span className={EYEBROW}>Rincian (pisah koma)</span>
+      <input
+        value={teks}
+        onChange={(e) => {
+          setTeks(e.target.value);
+          onUbah(e.target.value.split(",").map((r) => r.trim()).filter(Boolean));
+        }}
+        placeholder="R, S, T, N"
+        className={`${FIELD} mt-1 block w-full font-mono`}
+      />
+    </label>
   );
 }

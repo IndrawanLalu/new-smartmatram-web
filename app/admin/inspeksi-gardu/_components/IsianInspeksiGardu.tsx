@@ -7,9 +7,10 @@ import { fotoKecil } from "@/lib/fotoKecil";
 import type { ItemIsian, JawabanIsian } from "../_hooks/useIsianIgardu";
 
 /**
- * Isian lengkap Tier 1 di rincian inspeksi (inspeksi-gardu-isian.sql),
- * dikelompokkan per bagian. Jawaban tidak normal diberi warna — temuannya
- * sendiri tampil di daftar Temuan di bawahnya.
+ * Isian lengkap Tier 1 & 2 di rincian inspeksi (inspeksi-gardu-isian.sql,
+ * inspeksi-gardu-tier2-isian.sql), dikelompokkan per bagian. Jawaban tidak
+ * normal diberi warna — temuannya (termasuk temuan Δ suhu Tier 2) tampil di
+ * daftar Temuan di bawahnya.
  */
 
 interface Props {
@@ -19,6 +20,22 @@ interface Props {
 }
 
 const JURUSAN = ["1", "2", "3", "4"];
+
+/** Foto (thermal) + catatan sebuah isian — tersimpan di rincian '-'. */
+function FotoCatatan({ j, nama }: { j: JawabanIsian | undefined; nama: string }) {
+  if (!j?.foto && !j?.catatan) return null;
+  return (
+    <div className="mt-1 flex gap-2 items-start">
+      {j.foto && (
+        <a href={j.foto} target="_blank" rel="noreferrer" className="shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element -- gambar mini (lib/fotoKecil) */}
+          <img src={fotoKecil(j.foto, 160)} alt={nama} className="w-14 h-14 object-cover rounded-lg border border-line" />
+        </a>
+      )}
+      {j.catatan && <p className="text-ink-soft italic">{j.catatan}</p>}
+    </div>
+  );
+}
 
 export default function IsianInspeksiGardu({ id, katalog, jawabanDari }: Props) {
   const [jawaban, setJawaban] = useState<JawabanIsian[] | null>(null);
@@ -100,6 +117,7 @@ export default function IsianInspeksiGardu({ id, katalog, jawabanDari }: Props) 
                       ))}
                     </tbody>
                   </table>
+                  <FotoCatatan j={peta.get(`${k.kode}|-`)} nama={k.nama} />
                 </div>
               );
             })}
