@@ -8,7 +8,7 @@ import type { ItemIsian } from "../_hooks/useIsianIgardu";
 /**
  * Unduhan Excel Inspeksi Gardu (11 Nov 2026) — isinya = baris yang tampil
  * (butir 10). Satu baris per kunjungan: kepala, daftar temuan, lalu kolom
- * isian Tier 1 per item × rincian (× jurusan). Tier 2 kolom isiannya kosong.
+ * isian per item × rincian (× jurusan), hanya tier yang ada di baris unduhan.
  */
 
 const KEPALA: { judul: string; lebar: number }[] = [
@@ -72,11 +72,13 @@ export async function unduhExcelIgardu(
   const namaItem = new Map(katalog.map((k) => [k.kode, k]));
   const namaKat = new Map(kategori.map((k) => [k.kode, k.label]));
 
-  // Kolom isian: item aktif + item nonaktif yang masih punya jawaban di unduhan ini.
+  // Kolom isian: item aktif + item nonaktif yang masih punya jawaban di unduhan ini,
+  // hanya dari tier yang ada di baris unduhan (Tier 1 saja = tanpa kolom suhu Tier 2).
   const dipakai = new Set(isian.map((r) => r.item_kode));
+  const tierAda = new Set(baris.map((b) => b.tier));
   const maksJur = Math.max(0, ...isian.filter((r) => r.rincian.includes(":")).map((r) => Number(r.rincian.split(":")[0]) || 0));
   const kolomIsian: KolomIsian[] = katalog
-    .filter((k) => k.aktif || dipakai.has(k.kode))
+    .filter((k) => tierAda.has(k.tier) && (k.aktif || dipakai.has(k.kode)))
     .flatMap((k) => {
       if (k.rincian.length === 0) return [{ judul: `${k.bagian}\n${k.nama}`, kunci: "-", item: k }];
       const jur = k.perJurusan ? JURUSAN.slice(0, Math.max(maksJur, 1)) : [null];
