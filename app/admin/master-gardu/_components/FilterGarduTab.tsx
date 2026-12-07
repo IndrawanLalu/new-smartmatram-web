@@ -41,7 +41,7 @@ export default function FilterGarduTab({ ulp }: Props) {
       const rows: BarisEksporMaster[] = hasil.map((g) => ({
         kode: g.kode, ulp: g.ulp, daya: g.kva_master, nama: g.nama, alamat: g.alamat, feeder: g.penyulang,
         merk: g.merk, status: g.status, kode_amg: g.kode_amg, lat: g.lat, lng: g.lng,
-        tgl_ukur_terakhir: g.event_date, persen_beban: g.persen_beban,
+        tgl_ukur_terakhir: g.event_date, persen_beban: g.persen_beban, ujung: g.ujung,
         ekstra: [har.get(kunciHar(g.kode, g.ulp))?.tgl?.slice(0, 10) ?? "", ...aktif.map((k) => teks(g, k))],
       }));
       const labelOpsi = (item: string, kode: string) =>

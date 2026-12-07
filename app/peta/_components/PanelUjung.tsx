@@ -5,12 +5,13 @@ import {
   BATAS_KUNING, BATAS_MERAH, STATUS_UJUNG_PETA, WARNA_NADA,
   type NadaUjung, type SaringUjung, type StatusUjungPeta,
 } from "../_hooks/useUjungPeta";
+import { bulanIni } from "../_hooks/useLapisanTambahan";
 import { GARIS, INPUT, JUDUL_BAGIAN, PANEL } from "../_ui";
 
 /**
  * Saringan lapisan tegangan ujung. Bulan = bulan tanggal ukur ("Semua bulan" =
- * satu tahun, pengukuran terakhir tiap gardu + jurusan); ULP mengikuti pilihan
- * ULP di panel kiri.
+ * satu tahun, "Semua data" = tanpa batas tanggal — keduanya pengukuran terakhir
+ * tiap gardu + jurusan); ULP mengikuti pilihan ULP di panel kiri.
  */
 
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -63,15 +64,33 @@ export default function PanelUjung({ tahun, bulan, onBulan, saring, onSaring, ju
         </button>
       </div>
 
-      <div className="flex gap-2">
-        <select value={bulan} onChange={(e) => onBulan(tahun, Number(e.target.value))} className={INPUT} aria-label="Bulan ukur">
-          <option value={0}>Semua bulan</option>
-          {BULAN.map((b, i) => <option key={b} value={i + 1}>{b}</option>)}
-        </select>
-        <select value={tahun} onChange={(e) => onBulan(Number(e.target.value), bulan)} className={INPUT} aria-label="Tahun ukur">
-          {[tahun - 1, tahun, tahun + 1].map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
+      <div className="flex gap-1.5">
+        <button
+          onClick={() => { if (tahun !== 0) return; const b = bulanIni(); onBulan(b.tahun, b.bulan); }}
+          className={chip(tahun !== 0)}
+        >
+          Per bulan
+        </button>
+        <button
+          onClick={() => onBulan(0, 0)}
+          className={chip(tahun === 0)}
+          title="Seluruh pengukuran tanpa batas tanggal — yang terakhir tiap gardu + jurusan"
+        >
+          Semua data
+        </button>
       </div>
+
+      {tahun !== 0 && (
+        <div className="flex gap-2">
+          <select value={bulan} onChange={(e) => onBulan(tahun, Number(e.target.value))} className={INPUT} aria-label="Bulan ukur">
+            <option value={0}>Semua bulan</option>
+            {BULAN.map((b, i) => <option key={b} value={i + 1}>{b}</option>)}
+          </select>
+          <select value={tahun} onChange={(e) => onBulan(Number(e.target.value), bulan)} className={INPUT} aria-label="Tahun ukur">
+            {[tahun - 1, tahun, tahun + 1].map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+      )}
 
       <div>
         <p className={JUDUL_BAGIAN}>Tegangan terendah</p>

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import { kunciUjung, muatUjungGardu } from "@/lib/teganganUjung";
 import { bangunKeadaanHar, bangunNilaiItem, type BarisHar, type BarisKondisi, type KeadaanHar } from "../_lib/kondisiGardu";
 import type { GarduFilter, Kondisi, NilaiHar } from "../_lib/filterGardu";
 
@@ -30,8 +31,8 @@ export function useFilterGardu(unit: string, kondisi: Kondisi[], aktif: boolean)
       setMemuat(true);
       setGalat(null);
       try {
-        const [g, h] = await Promise.all([
-          fetchAllRows<GarduFilter>(() => {
+        const [g, h, u] = await Promise.all([
+          fetchAllRows<Omit<GarduFilter, "ujung">>(() => {
             const q = supabaseBrowser.from("gardu_master_state").select(KOLOM_GARDU).order("kode").order("ulp");
             return unit ? q.eq("ulp", unit) : q;
           }),
@@ -41,9 +42,10 @@ export function useFilterGardu(unit: string, kondisi: Kondisi[], aktif: boolean)
             // ilike: ejaan ULP catatan lapangan bisa beda huruf besar-kecil.
             return unit ? q.ilike("ulp", unit) : q;
           }),
+          muatUjungGardu(unit),
         ]);
         if (!hidup) return;
-        setGardu(g);
+        setGardu(g.map((r) => ({ ...r, ujung: u.get(kunciUjung(r.kode, r.ulp)) ?? null })));
         setHar(bangunKeadaanHar(h));
       } catch (e) {
         if (hidup) setGalat(e instanceof Error ? e.message : "Gagal memuat data gardu");

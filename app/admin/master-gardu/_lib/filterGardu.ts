@@ -9,6 +9,7 @@
  */
 
 import { cocokItem, NILAI_BELUM, NILAI_TIDAK_NORMAL, type NilaiKondisi } from "./kondisiGardu";
+import { lolosUjung, teksUjung, type UjungGardu } from "@/lib/teganganUjung";
 
 /** Kriteria dari data master / pengukuran (bukan item pemeliharaan). */
 export type KunciMaster = "kva" | "penyulang" | "merk" | "status";
@@ -28,7 +29,9 @@ export type Kondisi =
   /** % beban pengukuran terakhir. */
   | { id: string; jenis: "beban"; min: number | null; max: number | null }
   /** Tanggal ukur terakhir (YYYY-MM-DD), atau yang belum pernah diukur. */
-  | { id: string; jenis: "ukur"; dari: string | null; sampai: string | null; belum: boolean };
+  | { id: string; jenis: "ukur"; dari: string | null; sampai: string | null; belum: boolean }
+  /** Tegangan ujung terendah (V), atau yang belum diukur ujungnya. */
+  | { id: string; jenis: "ujung"; min: number | null; max: number | null; belum: boolean };
 
 /** Kolom gardu yang dibutuhkan tab ini. */
 export interface GarduFilter {
@@ -46,6 +49,8 @@ export interface GarduFilter {
   event_date: string | null;
   persen_beban: number | null;
   belum_diukur: boolean;
+  /** Tegangan ujung terendah — disisipkan useFilterGardu; null = belum diukur. */
+  ujung: UjungGardu | null;
 }
 
 /** Nilai item pemeliharaan per gardu: item → (kunciKondisi → jawaban per bagian). */
@@ -81,6 +86,8 @@ export function kondisiTerisi(k: Kondisi): boolean {
       return k.min !== null || k.max !== null;
     case "ukur":
       return k.belum || k.dari !== null || k.sampai !== null;
+    case "ujung":
+      return k.belum || k.min !== null || k.max !== null;
   }
 }
 
@@ -109,6 +116,8 @@ export function cocok(g: GarduFilter, kunciHar: string, k: Kondisi, har: NilaiHa
       const t = g.event_date.slice(0, 10);
       return (k.dari === null || t >= k.dari) && (k.sampai === null || t <= k.sampai);
     }
+    case "ujung":
+      return lolosUjung(g.ujung, k);
   }
 }
 
@@ -143,6 +152,8 @@ export function nilaiTampil(g: GarduFilter, kunciHar: string, k: Kondisi, har: N
       return [{ teks: g.persen_beban !== null ? `${fmtAngka(g.persen_beban)}%` : "Belum diukur", cocok: cocok(g, kunciHar, k, har) }];
     case "ukur":
       return [{ teks: g.event_date ? fmtTgl(g.event_date) : "Belum pernah diukur", cocok: cocok(g, kunciHar, k, har) }];
+    case "ujung":
+      return [{ teks: teksUjung(g.ujung), cocok: cocok(g, kunciHar, k, har) }];
   }
 }
 
@@ -158,6 +169,8 @@ export function judulKondisi(k: Kondisi, namaItem: (kode: string) => string): st
       return "Beban terakhir (%)";
     case "ukur":
       return "Tgl ukur terakhir";
+    case "ujung":
+      return "Tegangan ujung (V)";
   }
 }
 
@@ -181,6 +194,12 @@ export function uraianKondisi(k: Kondisi, labelOpsi: (item: string, kode: string
       const bagian: string[] = [];
       if (k.dari || k.sampai) bagian.push(`${k.dari ? fmtTgl(k.dari) : "…"} s.d. ${k.sampai ? fmtTgl(k.sampai) : "…"}`);
       if (k.belum) bagian.push("Belum pernah diukur");
+      return bagian.join(" atau ");
+    }
+    case "ujung": {
+      const bagian: string[] = [];
+      if (k.min !== null || k.max !== null) bagian.push(rentang(k.min, k.max, " V"));
+      if (k.belum) bagian.push("Belum diukur tegangan ujung");
       return bagian.join(" atau ");
     }
   }

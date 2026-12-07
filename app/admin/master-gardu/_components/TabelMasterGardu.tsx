@@ -6,7 +6,10 @@ import {
   Gauge, AlertTriangle, Wrench, Zap, RefreshCw, FileSpreadsheet, Download, Loader2, Plus,
   CircleDashed, CalendarClock,
 } from "lucide-react";
-import { canManageSettings, type CurrentUser } from "@/lib/roles";
+import { canManageSettings, canSeeAllUnits, type CurrentUser } from "@/lib/roles";
+import { kunciUjung, lolosUjung, SARINGAN_UJUNG_KOSONG, type SaringanUjung } from "@/lib/teganganUjung";
+import { useUjungGardu } from "../_hooks/useUjungGardu";
+import { SaringTeganganUjung, SelUjung } from "./TeganganUjungGardu";
 import ImportMasterGarduModal from "./ImportMasterGarduModal";
 import TambahGarduModal from "./TambahGarduModal";
 import {
@@ -275,12 +278,17 @@ export default function DataGarduTab({ user, ulp, settings, awal }: Props) {
     [saringanKondisi],
   );
 
+  const [saringUjung, setSaringUjung] = useState<SaringanUjung>(SARINGAN_UJUNG_KOSONG);
+  const unitData = !canSeeAllUnits(user.role) && user.unit ? user.unit : ulp;
+  const { ujung, memuat: memuatUjung, galat: galatUjung } = useUjungGardu(showTable, unitData);
+
   const saringTambahan = useCallback(
     (row: GarduMasterState) => {
       const kunci = kunciKondisi(row.kode, row.ulp);
-      return lolosStatusHar(harTerakhir.get(kunci), statusHar) && lolos(kunci);
+      return lolosStatusHar(harTerakhir.get(kunci), statusHar) && lolos(kunci)
+        && lolosUjung(ujung.get(kunciUjung(row.kode, row.ulp)), saringUjung);
     },
-    [statusHar, harTerakhir, lolos],
+    [statusHar, harTerakhir, lolos, ujung, saringUjung],
   );
 
   const {
@@ -343,6 +351,7 @@ export default function DataGarduTab({ user, ulp, settings, awal }: Props) {
         lng: d.lng,
         tgl_ukur_terakhir: d.event_date,
         persen_beban: d.persen_beban,
+        ujung: ujung.get(kunciUjung(d.kode, d.ulp)),
       }));
       const blob = await buatBerkasEksporMaster(rows);
       const url = URL.createObjectURL(blob);
@@ -474,6 +483,8 @@ export default function DataGarduTab({ user, ulp, settings, awal }: Props) {
           <span className="text-sm text-ink">Anomali saja</span>
         </label>
 
+        <SaringTeganganUjung nilai={saringUjung} onUbah={(v) => { setSaringUjung(v); setPage(1); }} />
+
         <div className="flex items-center gap-2 ml-auto">
           {bisaImpor && (
             <button
@@ -513,7 +524,7 @@ export default function DataGarduTab({ user, ulp, settings, awal }: Props) {
           {showTable
             ? (
               <span className="text-sm font-medium text-ink-soft flex items-center gap-1.5">
-                {memuatKondisi && <Loader2 size={12} className="animate-spin" />}
+                {(memuatKondisi || memuatUjung) && <Loader2 size={12} className="animate-spin" />}
                 {totalFiltered} gardu
               </span>
             )
@@ -535,9 +546,9 @@ export default function DataGarduTab({ user, ulp, settings, awal }: Props) {
         aktif={showTable}
       />
 
-      {galatKondisi && (
+      {(galatKondisi || galatUjung) && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm">
-          {galatKondisi}
+          {galatKondisi ?? galatUjung}
         </div>
       )}
 
@@ -591,6 +602,7 @@ export default function DataGarduTab({ user, ulp, settings, awal }: Props) {
                     <th className={`${TH} text-center`}><IkonKolom teks="Suhu°C" />Suhu°C</th>
                     <th className={`${TH} text-center`}>Sumber</th>
                     <th className={`${TH} text-left`}><IkonKolom teks="Tgl Ukur" />Tgl Ukur</th>
+                    <th className={`${TH} text-center`} title="Tegangan terendah fasa-netral di ujung JTR — pengukuran terakhir tiap jurusan; * = belum disetujui">Teg. Ujung</th>
                     {itemDisaring.length > 0 && <th className={`${TH} text-left`}><IkonKolom teks="Kondisi" />Kondisi</th>}
                     <th className={`${TH} text-left`}><IkonKolom teks="HAR Terakhir" />HAR Terakhir</th>
                     <th className={`${TH} text-center`}><IkonKolom teks="Status" />Status</th>
@@ -657,6 +669,9 @@ export default function DataGarduTab({ user, ulp, settings, awal }: Props) {
                         </td>
                         <td className="px-4 py-2.5 text-ink-soft">
                           {row.event_date ? fmtDate(row.event_date) : KOSONG}
+                        </td>
+                        <td className="px-4 py-2.5 text-center">
+                          <SelUjung u={ujung.get(kunciUjung(row.kode, row.ulp))} />
                         </td>
                         {itemDisaring.length > 0 && (
                           <td className="px-4 py-2.5">

@@ -3,22 +3,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import { nadaUjung, type NadaUjung } from "@/lib/teganganUjung";
 
 /**
  * Lapisan tegangan ujung — titik ukur di ujung JTR dari `tegangan_ujung_daftar`,
- * satu bulan tanggal ukur, atau satu tahun penuh (`bulan` = 0, "Semua bulan").
- * Pada satu tahun penuh hanya pengukuran TERAKHIR tiap gardu + jurusan yang
+ * satu bulan tanggal ukur, satu tahun penuh (`bulan` = 0, "Semua bulan"), atau
+ * seluruh data (`tahun` = 0, "Semua data"). Selain satu bulan, hanya pengukuran
+ * TERAKHIR tiap gardu + jurusan yang
  * dipakai — kondisi terkini, tanpa titik bertumpuk di tiang yang sama. Dibaca hanya saat lapisannya menyala; jumlahnya
  * ratusan per bulan, jadi disaring di sisi layar tanpa kueri ulang.
  */
 
-/** Batas warna (V, fasa-netral). < 198 = di bawah standar (220 V −10%). */
-export const BATAS_MERAH = 198;
-export const BATAS_KUNING = 207;
-
-export type NadaUjung = "merah" | "kuning" | "hijau";
-export const nadaUjung = (v: number): NadaUjung => (v < BATAS_MERAH ? "merah" : v < BATAS_KUNING ? "kuning" : "hijau");
-export const WARNA_NADA: Record<NadaUjung, string> = { merah: "#EF4444", kuning: "#F59E0B", hijau: "#22C55E" };
+export { BATAS_MERAH, BATAS_KUNING, nadaUjung, WARNA_NADA, type NadaUjung } from "@/lib/teganganUjung";
 
 export type StatusUjungPeta = "Menunggu verifikasi" | "Disetujui" | "Dikembalikan";
 export const STATUS_UJUNG_PETA: StatusUjungPeta[] = ["Menunggu verifikasi", "Disetujui", "Dikembalikan"];
@@ -89,8 +85,8 @@ export function useUjungPeta(aktif: boolean, ulp: string, tahun: number, bulan: 
           let q = supabaseBrowser
             .from("tegangan_ujung_daftar")
             .select(KOLOM)
-            .gte("tgl_ukur", awal).lt("tgl_ukur", akhir)
             .neq("status", "Dibatalkan");
+          if (tahun !== 0) q = q.gte("tgl_ukur", awal).lt("tgl_ukur", akhir);
           if (ulp) q = q.eq("ulp", ulp);
           return q.order("id");
         });
@@ -104,7 +100,7 @@ export function useUjungPeta(aktif: boolean, ulp: string, tahun: number, bulan: 
             gardu_lat: r.gardu_lat === null ? null : Number(r.gardu_lat),
             gardu_lng: r.gardu_lng === null ? null : Number(r.gardu_lng),
         }));
-        setSemua(bulan === 0 ? terakhirSaja(baris) : baris);
+        setSemua(tahun === 0 || bulan === 0 ? terakhirSaja(baris) : baris);
         setGalat(null);
       } catch (e) {
         if (hidup) setGalat(e instanceof Error ? e.message : String(e));

@@ -12,7 +12,7 @@ import { usePohonPeta, type SaringPohon, type TemuanPohon } from "./usePohonPeta
  */
 
 /** Bulan berjalan menurut WITA (UTC+8). */
-const bulanIni = () => {
+export const bulanIni = () => {
   const w = new Date(Date.now() + 8 * 3600 * 1000);
   return { tahun: w.getUTCFullYear(), bulan: w.getUTCMonth() + 1 };
 };

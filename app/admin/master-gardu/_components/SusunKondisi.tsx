@@ -43,6 +43,7 @@ export default function SusunKondisi({ kondisi, onUbah, item, gardu }: Props) {
     if (jenis === "master") onUbah([...kondisi, { id, jenis: "master", kunci: kode as KunciMaster, nilai: [] }]);
     else if (jenis === "beban") onUbah([...kondisi, { id, jenis: "beban", min: null, max: null }]);
     else if (jenis === "ukur") onUbah([...kondisi, { id, jenis: "ukur", dari: null, sampai: null, belum: false }]);
+    else if (jenis === "ujung") onUbah([...kondisi, { id, jenis: "ujung", min: null, max: null, belum: false }]);
     else if (petaItem.get(kode)?.tipe === "angka") onUbah([...kondisi, { id, jenis: "har-angka", item: kode, min: null, max: null }]);
     else onUbah([...kondisi, { id, jenis: "har", item: kode, nilai: [] }]);
   }
@@ -74,6 +75,7 @@ export default function SusunKondisi({ kondisi, onUbah, item, gardu }: Props) {
         <optgroup label="Beban pengukuran">
           {!terpakai.has("beban") && <option value="beban">Beban terakhir (%)</option>}
           {!terpakai.has("ukur") && <option value="ukur">Tgl ukur terakhir</option>}
+          {!terpakai.has("ujung") && <option value="ujung">Tegangan ujung (V)</option>}
         </optgroup>
         {kelompok.map(([nama, daftar]) => (
           <optgroup key={nama} label={`Pemeliharaan · ${nama}`}>
@@ -139,6 +141,13 @@ function Isian({ k, item, gardu, onUbah }: { k: Kondisi; item?: ItemKondisi; gar
           s.d.
           <input type="date" value={k.sampai ?? ""} onChange={(e) => onUbah({ ...k, sampai: e.target.value || null })} className={`${NOMOR} w-36`} />
           <Pil putus on={k.belum} onClick={() => onUbah({ ...k, belum: !k.belum })}>Belum pernah diukur</Pil>
+        </span>
+      );
+    case "ujung":
+      return (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Rentang min={k.min} max={k.max} satuan="V" onUbah={(min, max) => onUbah({ ...k, min, max })} />
+          <Pil putus on={k.belum} onClick={() => onUbah({ ...k, belum: !k.belum })}>Belum diukur</Pil>
         </span>
       );
     case "master":

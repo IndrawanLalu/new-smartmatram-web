@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { kolomEksporUjung, type UjungGardu } from "@/lib/teganganUjung";
 
 /**
  * Master gardu — definisi kolom, pembuat template, dan pembaca unggahan.
@@ -212,6 +213,11 @@ const KOLOM_KETERANGAN = [
   { header: "TERAKHIR_DIUKUR", lebar: 16 },
   { header: "BEBAN_PERSEN", lebar: 14 },
   { header: "STATUS_UKUR", lebar: 20 },
+  // Tegangan ujung: jurusan terendah dari pengukuran terakhir tiap jurusan.
+  { header: "TEG_UJUNG_MIN_V", lebar: 16 },
+  { header: "TEG_UJUNG_JURUSAN", lebar: 18 },
+  { header: "TEG_UJUNG_TGL", lebar: 15 },
+  { header: "TEG_UJUNG_STATUS", lebar: 20 },
 ] as const;
 
 /** Satu gardu untuk diekspor. Kunci sebelas kolom pertama sengaja sama dengan
@@ -231,6 +237,8 @@ export interface BarisEksporMaster {
   /** Keterangan — tidak ikut terbaca saat diunggah kembali. */
   tgl_ukur_terakhir: string | null;
   persen_beban: number | null;
+  /** Tegangan ujung terendah; null/undefined = belum diukur. */
+  ujung?: UjungGardu | null;
   /** Isi kolom tambahan (`TambahanEkspor.kolom`), berurutan. */
   ekstra?: string[];
 }
@@ -293,6 +301,7 @@ export async function buatBerkasEksporMaster(rows: BarisEksporMaster[], tambahan
     baris.getCell(dasar + 1).value = r.tgl_ukur_terakhir ?? "";
     baris.getCell(dasar + 2).value = r.persen_beban ?? "";
     baris.getCell(dasar + 3).value = r.tgl_ukur_terakhir ? "Sudah diukur" : "Belum pernah diukur";
+    kolomEksporUjung(r.ujung).forEach((v, j) => { baris.getCell(dasar + 4 + j).value = v; });
     r.ekstra?.forEach((v, j) => { baris.getCell(dasar + KOLOM_KETERANGAN.length + 1 + j).value = v; });
   });
 
