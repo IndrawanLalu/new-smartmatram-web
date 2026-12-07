@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCheck, ChevronLeft, ChevronRight, ClipboardCheck, Loader2, MapPin, TriangleAlert } from "lucide-react";
+import { CheckCheck, ChevronLeft, ChevronRight, ClipboardCheck, Loader2, MapPin, MessageCircle, TriangleAlert } from "lucide-react";
 import ModalShell from "@/app/admin/_components/ModalShell";
 import { BTN_GHOST, BTN_PRIMARY, CARD, CHIP, CHIP_OFF, CHIP_ON, EYEBROW } from "@/app/admin/_ui";
 import { KotakCari } from "@/app/admin/_kit/Field";
@@ -11,6 +11,7 @@ import { NADA_STATUS_TUGAS } from "@/app/admin/pemeliharaan-jaringan/_hooks/useT
 import KepalaUrut, { tglAman, urutTanggal, type ArahUrut } from "@/app/admin/_components/KepalaUrut";
 import { tugasHariIni } from "@/app/admin/pemeliharaan-jaringan/_components/TugasHarjar";
 import { belumSelesai, type TugasPdkb as Tugas, type useTugasPdkb } from "../_hooks/useTugasPdkb";
+import KirimWaPdkbModal from "./KirimWaPdkbModal";
 
 /**
  * Tab "Temuan ditugaskan": semua tugas ke PDKB (temuan JTM/JTR/gardu).
@@ -50,6 +51,8 @@ function Nilai({ label, children }: { label: string; children: React.ReactNode }
 
 function DetailTugas({ t, onTutup, onCatat }: { t: Tugas; onTutup: () => void; onCatat: () => void }) {
   const titik = t.koordinat?.split(",").map((s) => s.trim());
+  const [wa, setWa] = useState(false);
+  if (wa) return <KirimWaPdkbModal t={t} onTutup={() => setWa(false)} />;
   return (
     <ModalShell
       title={`Tugas PDKB · ${t.jenis === "GARDU" ? `Gardu ${t.garduKode ?? ""}` : t.penyulang}`}
@@ -59,6 +62,9 @@ function DetailTugas({ t, onTutup, onCatat }: { t: Tugas; onTutup: () => void; o
       footer={
         <>
           <button onClick={onTutup} className={BTN_GHOST}>Tutup</button>
+          {terbuka(t) && (
+            <button onClick={() => setWa(true)} className={BTN_GHOST}><MessageCircle size={14} /> Kirim ke WA</button>
+          )}
           {terbuka(t) && (
             <button onClick={onCatat} className={BTN_PRIMARY}><ClipboardCheck size={14} /> Catat hasil</button>
           )}

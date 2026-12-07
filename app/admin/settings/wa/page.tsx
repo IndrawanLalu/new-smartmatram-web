@@ -28,9 +28,10 @@ const CATEGORY_LABELS: Record<string, string> = {
   reminder_jaringan: "🚨⚡ Reminder Jaringan Urgent",
   reminder_pohon:    "🚨🌳 Reminder Pohon Sangat Tinggi",
   rekap_kinerja:     "📊 Rekap Kinerja Bulanan (UP3, otomatis 18.00 WITA)",
+  pdkb:              "🦺 Tugas PDKB (tombol Kirim ke grup di tugas PDKB)",
 };
 
-const CATEGORY_ORDER = ["jaringan", "perabasan", "morning_brief", "reminder_jaringan", "reminder_pohon", "rekap_kinerja"];
+const CATEGORY_ORDER = ["jaringan", "perabasan", "morning_brief", "reminder_jaringan", "reminder_pohon", "rekap_kinerja", "pdkb"];
 
 export default function WaSettingsPage() {
   const user = useCurrentUser();

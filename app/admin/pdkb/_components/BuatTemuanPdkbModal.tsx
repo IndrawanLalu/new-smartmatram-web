@@ -31,7 +31,8 @@ export default function BuatTemuanPdkbModal({ ulp, onTutup, onBuat }: Props) {
   const toast = useToast();
   const [penyulang, setPenyulang] = useState<{ penyulang: string; ulp: string }[]>([]);
   const [jenis, setJenis] = useState<JenisPdkb | "">("");
-  const [v, setV] = useState({ penyulang: "", gardu: "", uraian: "", lokasi: "", koordinat: "", prioritas: "Normal", catatan: "" });
+  const [v, setV] = useState({ penyulang: "", gardu: "", uraian: "", lokasi: "", koordinat: "", prioritas: "Normal", catatan: "", section: "", underbuild: "" });
+  const [daftarSection, setDaftarSection] = useState<string[]>([]);
   const [foto, setFoto] = useState<{ temuan: File | null; lokasi: File | null }>({ temuan: null, lokasi: null });
   const [sibuk, setSibuk] = useState(false);
   const ubah = (p: Partial<typeof v>) => setV((x) => ({ ...x, ...p }));
@@ -44,6 +45,15 @@ export default function BuatTemuanPdkbModal({ ulp, onTutup, onBuat }: Props) {
     }).then((d) => { if (hidup) setPenyulang(d); }, () => {});
     return () => { hidup = false; };
   }, [ulp]);
+
+  // Section penyulang terpilih — pilihan dari sistem, tetap bisa diketik/diubah.
+  useEffect(() => {
+    let hidup = true;
+    if (!v.penyulang) { setDaftarSection([]); return; }
+    supabaseBrowser.from("section").select("nama").ilike("penyulang", v.penyulang).order("urutan")
+      .then(({ data }) => { if (hidup) setDaftarSection([...new Set((data ?? []).map((r) => r.nama as string))]); });
+    return () => { hidup = false; };
+  }, [v.penyulang]);
 
   const gardu = jenis === "GARDU";
   const siap =
@@ -64,6 +74,8 @@ export default function BuatTemuanPdkbModal({ ulp, onTutup, onBuat }: Props) {
         koordinat: v.koordinat.trim(),
         prioritas: v.prioritas,
         catatan: v.catatan.trim(),
+        section: gardu ? "" : v.section.trim(),
+        underbuild: gardu ? [] : v.underbuild.split(",").map((x) => x.trim()).filter(Boolean),
         fotoTemuan: foto.temuan,
         fotoLokasi: foto.lokasi,
       });
@@ -120,6 +132,23 @@ export default function BuatTemuanPdkbModal({ ulp, onTutup, onBuat }: Props) {
             </Isian>
           )}
         </div>
+
+        {!gardu && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Isian label="Section (pilih atau ketik)">
+              <input value={v.section} onChange={(e) => ubah({ section: e.target.value })} className={FIELD} list="pdkb-section"
+                placeholder={v.penyulang ? (daftarSection.length ? "Pilih dari daftar atau ketik" : "Ketik nama section") : "Pilih penyulang dulu"} />
+              <datalist id="pdkb-section">{daftarSection.map((s) => <option key={s} value={s} />)}</datalist>
+            </Isian>
+            <Isian label="Underbuild (penyulang lain di tiang itu, pisahkan koma)">
+              <input value={v.underbuild} onChange={(e) => ubah({ underbuild: e.target.value })} className={FIELD} list="pdkb-penyulang"
+                placeholder="Kosongkan bila tidak ada" />
+              <datalist id="pdkb-penyulang">
+                {[...new Set(penyulang.map((p) => p.penyulang))].filter((p) => p !== v.penyulang).map((p) => <option key={p} value={p} />)}
+              </datalist>
+            </Isian>
+          </div>
+        )}
 
         <Isian label="Uraian temuan" wajib>
           <input value={v.uraian} onChange={(e) => ubah({ uraian: e.target.value })} className={FIELD}

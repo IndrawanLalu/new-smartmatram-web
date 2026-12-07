@@ -58,7 +58,7 @@ export interface TugasPdkb {
   dikerjakanTgl: string | null;
 }
 
-/** Temuan baru dari web (`buat_tugas_pdkb`, 7 Des 2026). Foto temuan + lokasi wajib. */
+/** Temuan baru dari web (`buat_temuan_pdkb`, 7 Des 2026). Foto temuan + lokasi wajib. */
 export interface IsianTemuanPdkb {
   jenis: JenisPdkb;
   penyulang: string;
@@ -68,6 +68,10 @@ export interface IsianTemuanPdkb {
   koordinat: string;
   prioritas: string;
   catatan: string;
+  /** Section penyulang (nama) — untuk pesan WA; tidak wajib. */
+  section: string;
+  /** Penyulang lain yang menumpang di tiang itu. */
+  underbuild: string[];
   fotoTemuan: File;
   fotoLokasi: File;
 }
@@ -195,7 +199,7 @@ export function useTugasPdkb(ulp: string, tahun: number, bulan: number) {
       return supabaseBrowser.storage.from("inspections").getPublicUrl(jalur).data.publicUrl;
     };
     const [fotoTemuan, fotoLokasi] = await Promise.all([unggah(v.fotoTemuan, "temuan"), unggah(v.fotoLokasi, "lokasi")]);
-    const { data, error } = await supabaseBrowser.rpc("buat_tugas_pdkb", {
+    const { data, error } = await supabaseBrowser.rpc("buat_temuan_pdkb", {
       p_jenis: v.jenis,
       p_penyulang: v.penyulang || null,
       p_gardu: v.gardu || null,
@@ -207,8 +211,10 @@ export function useTugasPdkb(ulp: string, tahun: number, bulan: number) {
       p_foto_temuan: fotoTemuan,
       p_foto_lokasi: fotoLokasi,
       p_nama: oleh,
+      p_section: v.section || null,
+      p_underbuild: v.underbuild,
     });
-    if (error) throw new Error(/buat_tugas_pdkb/.test(error.message) ? "Jalankan scripts/pdkb-tanpa-foto-dan-temuan.sql di Supabase dulu." : error.message);
+    if (error) throw new Error(/buat_temuan_pdkb/.test(error.message) ? "Jalankan scripts/pdkb-kirim-wa.sql di Supabase dulu." : error.message);
     const { data: baru } = await supabaseBrowser.from("pdkb_tugas").select("*").eq("id", String(data)).eq("tabel", "inspeksi").maybeSingle();
     if (baru) setSemua((p) => [peta(baru), ...p]);
   };
