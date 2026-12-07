@@ -41,7 +41,7 @@ export interface HasilTeruskan {
   ditolak: { objek: string; sebab: string }[];
 }
 
-const keTemuan = (baris: BarisPerbaikan[]) =>
+export const keTemuan = (baris: BarisPerbaikan[]) =>
   baris.map((b) => ({
     gardu_kode: b.gardu_kode,
     ulp: b.ulp,

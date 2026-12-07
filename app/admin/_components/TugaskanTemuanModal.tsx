@@ -17,7 +17,11 @@ import PilihRegu, { PERAN_PER_REGU } from "@/app/admin/_components/PilihRegu";
  * Inspeksi untuk mengisi timnya.
  */
 
-export interface Penugasan { eksekutor: string; prioritas: string; catatan: string; regu: string | null }
+export interface Penugasan {
+  eksekutor: string; prioritas: string; catatan: string; regu: string | null;
+  /** Nama paket gerebek (tab Temuan per Penyulang) — kosong bila tidak dipakai. */
+  paket?: string;
+}
 
 const PRIORITAS = ["Normal", "Scheduled", "Urgent", "Emergency"];
 
@@ -34,13 +38,15 @@ interface Props {
   regu?: { ulp: string | null };
   /** Keterangan tujuan tugas di atas formulir (mis. pohon → Inspeksi Pohon). */
   keterangan?: ReactNode;
+  /** Tampilkan isian nama paket gerebek. */
+  denganPaket?: boolean;
   onTutup: () => void;
   tugaskan: (p: Penugasan) => Promise<{ berhasil: number; gagal: string[] }>;
   onSelesai: () => void;
 }
 
 export default function TugaskanTemuanModal({
-  daftar, peringatan, prioritasAwal, eksekutorAwal, regu, keterangan, onTutup, tugaskan, onSelesai,
+  daftar, peringatan, prioritasAwal, eksekutorAwal, regu, keterangan, denganPaket, onTutup, tugaskan, onSelesai,
 }: Props) {
   const toast = useToast();
   const { roles } = useRoles();
@@ -51,13 +57,14 @@ export default function TugaskanTemuanModal({
   const siap = !!eksekutor && (!perRegu || (!!regu?.ulp && !!namaRegu));
   const [prioritas, setPrioritas] = useState(prioritasAwal && PRIORITAS.includes(prioritasAwal) ? prioritasAwal : "Normal");
   const [catatan, setCatatan] = useState("");
+  const [paket, setPaket] = useState("");
   const [sibuk, setSibuk] = useState(false);
 
   const kirim = async () => {
     if (!siap) return;
     setSibuk(true);
     try {
-      const h = await tugaskan({ eksekutor, prioritas, catatan: catatan.trim(), regu: perRegu ? namaRegu : null });
+      const h = await tugaskan({ eksekutor, prioritas, catatan: catatan.trim(), regu: perRegu ? namaRegu : null, paket: paket.trim() });
       if (h.berhasil > 0) toast.success(`${h.berhasil} temuan ditugaskan ke ${perRegu ? namaRegu : eksekutor} — sudah masuk HP-nya.`);
       if (h.gagal.length > 0) {
         toast.error(`${h.gagal.length} gagal — ${h.gagal[0]}${h.gagal.length > 1 ? " …" : ""}. Daftar dimuat ulang.`);
@@ -123,6 +130,18 @@ export default function TugaskanTemuanModal({
           className={`${FIELD} mt-1 block w-full`}
         />
       </div>
+
+      {denganPaket && (
+        <div>
+          <label className={EYEBROW}>Paket gerebek (opsional)</label>
+          <input
+            value={paket}
+            onChange={(e) => setPaket(e.target.value)}
+            placeholder="mis. Gerebek AMPENAN-03 12 Des"
+            className={`${FIELD} mt-1 block w-full`}
+          />
+        </div>
+      )}
 
       {peringatan}
 

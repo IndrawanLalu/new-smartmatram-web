@@ -4,15 +4,19 @@ import dynamic from "next/dynamic";
 import { useState, useMemo } from "react";
 import { useCurrentUser } from "@/app/admin/_context/UserContext";
 import { canSeeAllUnits, UNITS, CATEGORY_CONFIG, type InspeksiCategory } from "@/lib/roles";
-import { BTN_GHOST, CARD, DISPLAY, FIELD } from "@/app/admin/_ui";
+import { BTN_GHOST, CARD, FIELD } from "@/app/admin/_ui";
 import InspeksiKPI from "./_components/InspeksiKPI";
 import InspeksiJaringanTab from "./_components/InspeksiJaringanTab";
 import InspeksiPohonTab from "./_components/InspeksiPohonTab";
 import InspeksiDashboardTab from "./_components/InspeksiDashboardTab";
+import TemuanPenyulangTab from "./_components/TemuanPenyulangTab";
 import { useInspeksiJaringan } from "./_hooks/useInspeksiJaringan";
 import { useInspeksiPohon } from "./_hooks/useInspeksiPohon";
-import { Zap, TreePine, Map, Layers, LayoutDashboard } from "lucide-react";
+import { Zap, TreePine, Map, Layers, LayoutDashboard, ListChecks } from "lucide-react";
 import IsiKepala from "@/app/admin/_kit/IsiKepala";
+import IsiTopbar from "@/app/admin/_kit/IsiTopbar";
+import TabPil from "@/app/admin/_kit/TabPil";
+import { PilihUlp } from "@/app/admin/_kit/Saringan";
 
 // Map hanya di-render saat tab peta aktif, dengan dynamic import SSR: false
 const InspeksiMap = dynamic(() => import("./_components/InspeksiMap"), {
@@ -31,12 +35,15 @@ const InspeksiMap = dynamic(() => import("./_components/InspeksiMap"), {
 
 const TABS = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "penyulang", label: "Temuan per Penyulang", icon: ListChecks },
   { id: "jaringan", label: "Inspeksi Jaringan", icon: Zap },
   { id: "pohon", label: "Inspeksi Pohon", icon: TreePine },
   { id: "peta", label: "Peta", icon: Map },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
+
+const DAFTAR_ULP = ["SEMUA", ...UNITS.map((u) => u.value)];
 
 const STATUS_LIST = ["Temuan", "Perlu Tindakan", "Ditugaskan", "Dalam Proses", "Selesai"] as const;
 
@@ -132,67 +139,30 @@ export default function MonitoringInspeksiPage() {
   return (
     <div className="space-y-6 text-ink">
       <IsiKepala>
-        <div className="flex items-center gap-2 text-xs">
-          {[
-            { n: jaringanHook.rawData.length, l: "Jaringan" },
-            { n: pohonHook.rawData.length, l: "Pohon" },
-            { n: jaringanMapData.length + pohonMapData.length, l: "Di Peta" },
-          ].map(({ n, l }) => (
-            <span key={l} className="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-white px-3 py-1">
-              <b className={`${DISPLAY} text-sm text-ink tabular-nums`}>{n}</b>
-              <span className="text-ink-soft">{l}</span>
-            </span>
-          ))}
-        </div>
+        <TabPil
+          tab={TABS.map(({ id, label, icon }) => ({
+            kunci: id, label, ikon: icon,
+            angka: id === "jaringan" ? jaringanUrgentCount : id === "pohon" ? pohonUrgentCount : undefined,
+            angkaMasalah: id === "jaringan" || id === "pohon",
+          }))}
+          aktif={activeTab}
+          onPilih={setActiveTab}
+        />
       </IsiKepala>
 
-      {/* KPI Cards */}
-      <InspeksiKPI user={user} filterUlp={filterUlp} />
+      {canSeeAllUnits(user.role) && (
+        <IsiTopbar>
+          <PilihUlp nilai={filterUlp || "SEMUA"} onUbah={(v) => setFilterUlp(v === "SEMUA" ? "" : v)} daftar={DAFTAR_ULP} />
+        </IsiTopbar>
+      )}
 
-      {/* Satu baris kendali: filter unit + pindah tab */}
-      <div className={`${CARD} p-3 flex flex-wrap items-center gap-2`}>
-        {canSeeAllUnits(user.role) && (
-          <select
-            value={filterUlp}
-            onChange={(e) => setFilterUlp(e.target.value)}
-            aria-label="Filter unit layanan"
-            className={FIELD}
-          >
-            <option value="">Semua ULP</option>
-            {UNITS.map((u) => (
-              <option key={u.value} value={u.value}>{u.label}</option>
-            ))}
-          </select>
-        )}
+      {/* Tab Temuan per Penyulang: tanpa KPI & bingkai kartu — tabel memenuhi layar. */}
+      {activeTab !== "penyulang" && <InspeksiKPI user={user} filterUlp={filterUlp} />}
 
-        <div className="ml-auto flex flex-wrap gap-1 rounded-xl bg-surface p-1">
-          {TABS.map(({ id, label, icon: Icon }) => {
-            const urgent =
-              id === "jaringan" ? jaringanUrgentCount : id === "pohon" ? pohonUrgentCount : 0;
-            return (
-              <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className={`flex items-center gap-2 h-9 px-3.5 rounded-lg text-sm font-semibold transition-colors ${
-                  activeTab === id
-                    ? "bg-white text-navy-600 shadow-sm"
-                    : "text-ink-soft hover:text-ink"
-                }`}
-              >
-                <Icon size={15} />
-                {label}
-                {urgent > 0 && (
-                  <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-red-700">
-                    {urgent}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {activeTab === "penyulang" && <TemuanPenyulangTab user={user} filterUlp={filterUlp} />}
 
       {/* Tab Content */}
+      {activeTab !== "penyulang" && (
       <div className={`${CARD} overflow-hidden`}>
         <div className="p-5">
           {activeTab === "jaringan" && (
@@ -316,6 +286,7 @@ export default function MonitoringInspeksiPage() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

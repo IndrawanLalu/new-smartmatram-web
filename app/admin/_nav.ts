@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Map, Users, ClipboardList, Gauge, FileText, Target, UserCog,
   MessageSquare, CalendarDays, BrainCircuit, ShieldCheck, SearchCheck, 
   TrendingUp, TriangleAlert, Table2, Wrench, Radio, ZapOff, Network, Database, Waypoints,
-  Globe, Zap, MessageCircleQuestion, Spline, Trees, Activity, HardHat, ArrowUpDown, Images, PencilRuler, ScanSearch, Cable,
+  Globe, Zap, MessageCircleQuestion, Spline, Trees, Activity, HardHat, ArrowUpDown, Images, PencilRuler, ScanSearch, Cable, Trophy,
   type LucideIcon,
 } from "lucide-react";
 
@@ -92,6 +92,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Kinerja PDKB",
     items: [
       { href: "/admin/pdkb", label: "PDKB", icon: Cable, keterangan: "Temuan yang ditugaskan ke PDKB dan pekerjaan PDKB yang dicatat admin — terpisah dari realisasi Pemeliharaan Jaringan." },
+      { href: "/admin/liga", label: "LIGA", icon: Trophy, keterangan: "Temuan yang diteruskan ke LIGA — dikerjakan regu dari ULP lain." },
     ],
   },
   {

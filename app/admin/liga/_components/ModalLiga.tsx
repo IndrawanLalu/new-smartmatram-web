@@ -1,0 +1,111 @@
+"use client";
+
+import { useState } from "react";
+import { Loader2, MapPin, Undo2 } from "lucide-react";
+import { useToast } from "@/app/admin/_components/Toast";
+import ModalShell from "@/app/admin/_components/ModalShell";
+import { BTN_GHOST, BTN_PRIMARY, EYEBROW } from "@/app/admin/_ui";
+import { tglAman } from "@/app/admin/_components/KepalaUrut";
+import type { HasilLiga, TemuanLiga } from "../_hooks/useLiga";
+
+/** Rincian satu temuan LIGA + keluarkan / kembalikan (satu / banyak). */
+
+interface DetailProps {
+  t: TemuanLiga;
+  oleh: string;
+  onTutup: () => void;
+  kembalikan: (k: string[], o: string) => Promise<HasilLiga>;
+}
+
+export function DetailLiga({ t, oleh, onTutup, kembalikan }: DetailProps) {
+  const toast = useToast();
+  const [sibuk, setSibuk] = useState(false);
+  const batalkan = async () => {
+    setSibuk(true);
+    try {
+      const h = await kembalikan([t.kunci], oleh);
+      if (h.gagal.length) throw new Error(h.gagal[0]);
+      toast.success(t.status === "Menunggu" ? "Dikeluarkan dari LIGA — temuan kembali seperti semula." : "Dikembalikan — temuan bisa ditugaskan lagi seperti biasa.");
+      onTutup();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal membatalkan.");
+    } finally {
+      setSibuk(false);
+    }
+  };
+  return (
+    <ModalShell
+      title={`LIGA · ${t.jenis === "GARDU" ? "Gardu" : t.jenis} ${t.objek ?? ""}`}
+      subtitle={`${t.penyulang ?? "-"} · ULP asal ${t.ulp} · diteruskan ${tglAman(t.pada)}${t.oleh ? ` oleh ${t.oleh}` : ""}`}
+      maxWidth="max-w-2xl"
+      onClose={onTutup}
+      footer={
+        <>
+          <button onClick={onTutup} className={BTN_GHOST}>Tutup</button>
+          {t.status !== "Selesai" && (
+            <button onClick={() => void batalkan()} disabled={sibuk} className={BTN_GHOST}>
+              {sibuk ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />} {t.status === "Menunggu" ? "Keluarkan dari LIGA" : "Kembalikan"}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="flex gap-3">
+        {t.fotoUrl && (
+          <a href={t.fotoUrl} target="_blank" rel="noreferrer" className="shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element -- foto Supabase Storage */}
+            <img src={t.fotoUrl} alt="Foto temuan" className="w-40 h-40 object-cover rounded-xl border border-line" />
+          </a>
+        )}
+        <div className="grid grid-cols-2 gap-3 content-start text-sm">
+          <div className="col-span-2"><p className={EYEBROW}>Temuan</p><p className="text-ink">{t.uraian}</p></div>
+          <div><p className={EYEBROW}>Lokasi</p><p className="text-ink">{t.lokasi ?? "—"}</p></div>
+          <div><p className={EYEBROW}>Ditemukan</p><p className="text-ink">{tglAman(t.ditemukanPada)}</p></div>
+          <div><p className={EYEBROW}>Paket gerebek</p><p className="text-ink">{t.paket ?? "—"}</p></div>
+          <div><p className={EYEBROW}>Catatan</p><p className="text-ink">{t.catatan ?? "—"}</p></div>
+          <div className="col-span-2"><p className={EYEBROW}>Regu LIGA</p><p className="text-ink">{t.tujuan ?? "Belum ditugaskan"}</p></div>
+        </div>
+      </div>
+      {t.lat !== null && t.lng !== null && (
+        <a href={`https://www.google.com/maps?q=${t.lat},${t.lng}`} target="_blank" rel="noreferrer"
+          className="flex w-fit items-center gap-1 text-xs font-semibold text-navy-600 hover:text-navy-500">
+          <MapPin size={12} /> {t.lat}, {t.lng}
+        </a>
+      )}
+    </ModalShell>
+  );
+}
+
+interface KeluarkanProps {
+  n: number;
+  /** Berapa di antaranya yang sudah Ditugaskan ke regu LIGA. */
+  ditugaskan: number;
+  onTutup: () => void;
+  jalan: () => Promise<void>;
+}
+
+/** Konfirmasi keluarkan / kembalikan banyak. */
+export function KeluarkanBanyak({ n, ditugaskan, onTutup, jalan }: KeluarkanProps) {
+  const [sibuk, setSibuk] = useState(false);
+  return (
+    <ModalShell
+      title={`Keluarkan ${n} temuan dari LIGA?`}
+      subtitle="Yang sudah dikerjakan tidak bisa dikembalikan"
+      maxWidth="max-w-md"
+      onClose={sibuk ? () => {} : onTutup}
+      footer={
+        <>
+          <button onClick={onTutup} className={BTN_GHOST} disabled={sibuk}>Batal</button>
+          <button onClick={async () => { setSibuk(true); try { await jalan(); } finally { setSibuk(false); } }} disabled={sibuk} className={BTN_PRIMARY}>
+            {sibuk ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />} Keluarkan {n}
+          </button>
+        </>
+      }
+    >
+      <p className="text-sm text-ink-soft">
+        Yang masih Menunggu kembali seperti semula; penugasan lamanya tidak berubah.
+        {ditugaskan > 0 && <> <b>{ditugaskan}</b> yang sudah ditugaskan ditarik dari regu LIGA — temuannya kembali <b>Belum ditugaskan</b> dan bisa ditugaskan lagi ke Harjar, PDKB, atau regu lain seperti biasa.</>}
+      </p>
+    </ModalShell>
+  );
+}
