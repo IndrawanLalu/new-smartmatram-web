@@ -15,7 +15,7 @@ const KOLOM =
   //
   // Aksesoris ikut KABEL, bukan tiang — tiang ber-underbuild memikul dua kabel,
   // dan tiap kabel punya klem suspension, large angle, dan dead end sendiri.
-  "id,kode,gardu_kode,ulp,jurusan,induk_id,lat,lng,jenis,tinggi,kondisi,jamperan,andongan,tarikan_sr,arde_kondisi,arde_nilai_ohm,stay_jenis,stay_kondisi,rawan_row,underbuild_tm,catatan_perbaikan,foto_temuan,dikonfirmasi_at,dikonfirmasi_oleh,created_at,tiang_konduktor,menumpang";
+  "id,kode,gardu_kode,ulp,jurusan,induk_id,lat,lng,jenis,tinggi,kondisi,jamperan,andongan,tarikan_sr,arde_kondisi,arde_nilai_ohm,teg_tiang,teg_tiang_v,stay_jenis,stay_kondisi,rawan_row,underbuild_tm,catatan_perbaikan,foto_temuan,dikonfirmasi_at,dikonfirmasi_oleh,created_at,tiang_konduktor,menumpang";
 
 export interface KonduktorBaris {
   nomor: number;
@@ -48,6 +48,9 @@ export interface TiangBaris {
   tarikan_sr: number | null;
   arde_kondisi: string | null;
   arde_nilai_ohm: number | null;
+  /** Cek tegangan tiang besi (testpen): 'Ya' = bertegangan (temuan), 'Tidak', null. */
+  teg_tiang: string | null;
+  teg_tiang_v: number | null;
   stay_jenis: string | null;
   stay_kondisi: string | null;
   rawan_row: string[] | null;

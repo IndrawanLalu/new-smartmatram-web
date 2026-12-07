@@ -459,6 +459,8 @@ const NAMA_ATRIBUT: Record<string, string> = {
   andongan: "andongan",
   arde_kondisi: "arde",
   arde_nilai_ohm: "arde (Ω)",
+  teg_tiang: "cek tegangan besi",
+  teg_tiang_v: "tegangan tiang (V)",
   tarikan_sr: "tarikan SR",
   stay_jenis: "stay",
   stay_kondisi: "kondisi stay",

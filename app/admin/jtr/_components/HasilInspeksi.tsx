@@ -220,7 +220,7 @@ export default function HasilInspeksi({ user }: { user: CurrentUser }) {
             <table className="w-full text-sm whitespace-nowrap">
               <thead className="kepala-kit">
                 <tr className="text-left text-ink-soft border-b border-line bg-surface">
-                  {["Tanggal","Tiang","Gardu","Penyulang","Jur","Jenis","Tinggi","Kondisi","Kabel","Aksesoris","Jamperan","Andongan","SR","Arde","Stay","Rawan ROW","TM","Catatan","Petugas",""].map((h) => (
+                  {["Tanggal","Tiang","Gardu","Penyulang","Jur","Jenis","Teg. besi","Tinggi","Kondisi","Kabel","Aksesoris","Jamperan","Andongan","SR","Arde","Stay","Rawan ROW","TM","Catatan","Petugas",""].map((h) => (
                     <th key={h} className="px-3 py-2.5 font-semibold"><IkonKolom teks={h} />{h}</th>
                   ))}
                 </tr>
@@ -234,6 +234,9 @@ export default function HasilInspeksi({ user }: { user: CurrentUser }) {
                     <td className="px-3 py-2 text-ink-soft">{t.penyulang ?? "—"}</td>
                     <td className="px-3 py-2 text-ink-soft">{t.jurusan ?? "—"}</td>
                     <td className="px-3 py-2 text-ink-soft">{t.jenis ?? "—"}</td>
+                    <td className={`px-3 py-2 ${t.teg_tiang === "Ya" ? "text-red-600 font-semibold" : "text-ink-soft"}`}>
+                      {t.teg_tiang === "Ya" ? `Bertegangan${t.teg_tiang_v != null ? ` (${t.teg_tiang_v} V)` : ""}` : t.teg_tiang === "Tidak" ? "Tidak" : "—"}
+                    </td>
                     <td className="px-3 py-2 text-ink-soft tabular-nums">{t.tinggi ?? "—"}</td>
                     <td className={`px-3 py-2 ${t.kondisi && t.kondisi !== "Baik" ? "text-red-600 font-semibold" : "text-ink-soft"}`}>
                       {t.kondisi ?? "—"}

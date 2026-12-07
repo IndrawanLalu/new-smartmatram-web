@@ -41,6 +41,9 @@ export interface TiangJtrExcel {
   tarikanSr: number | null;
   ardeKondisi: string | null;
   ardeOhm: number | null;
+  /** Cek tegangan tiang besi (testpen): 'Ya' bertegangan = temuan, 'Tidak', null = bukan besi/belum. */
+  tegTiang: string | null;
+  tegTiangV: number | null;
   stayJenis: string | null;
   stayKondisi: string | null;
   rawanRow: string[];
@@ -95,6 +98,7 @@ export function susunHasilJtr(tiang: TiangJtrExcel[], adalahTemuan: TemuanJtr, j
     { judul: "Tinggi (m)", lebar: 8, kelompok: "Tiang" },
     { judul: "Kondisi", lebar: 10, kelompok: "Tiang" },
     { judul: "Digantung tiang TM", lebar: 11, kelompok: "Tiang" },
+    { judul: "Cek tegangan (besi)", lebar: 14, kelompok: "Tiang" },
     ...Array.from({ length: nKabel }, (_, i) =>
       ISIAN_KABEL.map((x) => ({ judul: x.judul, lebar: x.judul === "Jurusan" ? 8 : x.kategori ? 11 : 16, kelompok: `Kabel ${i + 1}` })),
     ).flat(),
@@ -129,6 +133,10 @@ export function susunHasilJtr(tiang: TiangJtrExcel[], adalahTemuan: TemuanJtr, j
     const row = t.rawanRow.filter(Boolean);
     for (const r of row) temuan.push({ kelompok: "Andongan, arde, stay & ROW", isian: "Rawan ROW", keadaan: r, nama: t.kode });
 
+    const bertegangan = t.tegTiang === "Ya";
+    const tegTeks = bertegangan ? `Bertegangan${t.tegTiangV != null ? ` (${t.tegTiangV} V)` : ""}` : t.tegTiang === "Tidak" ? "Tidak bertegangan" : "";
+    if (bertegangan) temuan.push({ kelompok: "Tiang", isian: "Tiang besi", keadaan: tegTeks, nama: t.kode });
+
     const sel: SelHasil[] = [
       { teks: n + 1 }, { teks: tglId(t.tanggal) }, { teks: t.ulp }, { teks: t.penyulang || "—" }, { teks: t.gardu },
       { teks: t.garduNama }, { teks: t.jurusan }, { teks: t.kode }, { teks: t.petugas ?? "" },
@@ -136,6 +144,7 @@ export function susunHasilJtr(tiang: TiangJtrExcel[], adalahTemuan: TemuanJtr, j
       isian("Tiang", "Tinggi (m)", null, t.tinggi),
       isian("Tiang", "Kondisi", "kondisi_tiang", t.kondisi),
       { teks: t.underbuildTm ? "Ya" : "" },
+      { teks: tegTeks, temuan: bertegangan },
       ...kabel,
       isian("Jamperan", "Jenis", null, jam?.jenis ?? "Tidak Ada"),
       jam ? isian("Jamperan", "Kondisi", "kondisi_jamperan", jam.kondisi ?? null) : { teks: "" },

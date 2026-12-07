@@ -18,7 +18,7 @@ const KOLOM =
   // Aksesoris ikut KABEL: tiang ber-underbuild memikul dua kabel dengan dua set
   // klem masing-masing. Ditulis satu literal — sambungan `+` mematikan
   // inferensi tipe supabase-js.
-  "kode,gardu_kode,ulp,jurusan,lat,lng,jenis,tinggi,kondisi,jamperan,andongan,tarikan_sr,arde_kondisi,arde_nilai_ohm,stay_jenis,stay_kondisi,rawan_row,underbuild_tm,catatan_perbaikan,foto_temuan,dikonfirmasi_at,dikonfirmasi_oleh,created_at,tiang_konduktor";
+  "kode,gardu_kode,ulp,jurusan,lat,lng,jenis,tinggi,kondisi,jamperan,andongan,tarikan_sr,arde_kondisi,arde_nilai_ohm,teg_tiang,teg_tiang_v,stay_jenis,stay_kondisi,rawan_row,underbuild_tm,catatan_perbaikan,foto_temuan,dikonfirmasi_at,dikonfirmasi_oleh,created_at,tiang_konduktor";
 
 type Konduktor = KabelJtr;
 
@@ -127,6 +127,8 @@ export async function GET(req: NextRequest) {
         tarikanSr: angkaAtauNull(t.tarikan_sr),
         ardeKondisi: (t.arde_kondisi as string) ?? null,
         ardeOhm: angkaAtauNull(t.arde_nilai_ohm),
+        tegTiang: (t.teg_tiang as string) ?? null,
+        tegTiangV: angkaAtauNull(t.teg_tiang_v),
         stayJenis: (t.stay_jenis as string) ?? null,
         stayKondisi: (t.stay_kondisi as string) ?? null,
         rawanRow: (t.rawan_row as string[] | null) ?? [],
