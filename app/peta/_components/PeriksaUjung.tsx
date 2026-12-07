@@ -23,12 +23,9 @@ import { GARIS, PANEL } from "../_ui";
 
 /** Alasan siap pakai — tinggal ketuk, masih bisa disunting. */
 const ALASAN_CEPAT = ["Foto alat ukur tidak terbaca", "Angka tidak sesuai foto", "Bukan diukur di ujung jaringan"];
-/** `in` masuk ke URL — dipecah supaya tidak menabrak batas panjang URL. */
-const POTONG_KODE = 150;
 const HABIS = "Semua tegangan ujung di saringan ini sudah diperiksa.";
 
 const TOMBOL = "h-8 px-2.5 rounded-lg border text-xs flex items-center gap-1 disabled:opacity-40";
-const kunciGardu = (ulp: string, kode: string) => `${ulp.toUpperCase()}|${kode.toUpperCase()}`;
 
 interface Props {
   /** Titik "Menunggu verifikasi" yang lolos saringan, urut tampil. */
@@ -45,36 +42,11 @@ export default function PeriksaUjung({ antrean, oleh, onSelesai, onBuka, onTutup
   const [sibuk, setSibuk] = useState(false);
   /** null = tidak sedang menolak; string = isian alasan. */
   const [alasan, setAlasan] = useState<string | null>(null);
-  const [alamat, setAlamat] = useState<Map<string, string>>(new Map());
   const n = antrean.length;
   const i = Math.min(pos, Math.max(0, n - 1));
   const kini = n > 0 ? antrean[i] : undefined;
   const berikut = n > 1 ? antrean[(i + 1) % n] : undefined;
 
-  // Alamat gardu dibaca sekali untuk seluruh antrean, bukan per titik, supaya
-  // pindah ke berikutnya tidak menunggu kueri.
-  const kodeGardu = [...new Set(antrean.map((t) => t.gardu_kode.toUpperCase()))].sort().join(",");
-  useEffect(() => {
-    if (!kodeGardu) return;
-    let hidup = true;
-    const kode = kodeGardu.split(",");
-    void (async () => {
-      const peta = new Map<string, string>();
-      for (let j = 0; j < kode.length; j += POTONG_KODE) {
-        const { data } = await supabaseBrowser
-          .from("gardu")
-          .select("kode,ulp,alamat")
-          .in("kode", kode.slice(j, j + POTONG_KODE));
-        for (const g of data ?? []) {
-          if (g.alamat) peta.set(kunciGardu(String(g.ulp), String(g.kode)), String(g.alamat));
-        }
-      }
-      if (hidup) setAlamat(peta);
-    })();
-    return () => {
-      hidup = false;
-    };
-  }, [kodeGardu]);
 
   const ke = (j: number) => {
     if (n === 0) return;
@@ -144,7 +116,6 @@ export default function PeriksaUjung({ antrean, oleh, onSelesai, onBuka, onTutup
     if (berikut) void ambilJarakJtr(berikut);
   }, [berikut]);
 
-  const alamatKini =kini ? alamat.get(kunciGardu(kini.ulp, kini.gardu_kode)) : undefined;
 
   return (
     <div className="w-[300px] rounded-xl border shadow-2xl p-3 space-y-2.5 text-[#e2e8f0]" style={{ background: PANEL, borderColor: GARIS }}>
@@ -168,7 +139,7 @@ export default function PeriksaUjung({ antrean, oleh, onSelesai, onBuka, onTutup
           </div>
           <p className="text-[11px] text-gray-300 flex gap-1 -mt-1">
             <MapPin size={12} className="shrink-0 mt-px text-gray-500" />
-            <span>{alamatKini ?? "Alamat gardu belum ada di master"}</span>
+            <span>{kini.gardu_alamat ?? "Alamat gardu belum ada di master"}</span>
           </p>
           <p className="text-xs tabular-nums">
             R-N <b>{kini.v_rn}</b> · S-N <b>{kini.v_sn}</b> · T-N <b>{kini.v_tn}</b> V

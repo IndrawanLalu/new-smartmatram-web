@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { CircleMarker, Polyline, Popup } from "react-leaflet";
+import { CircleMarker, Polyline, Popup, Tooltip } from "react-leaflet";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { useToast } from "@/app/admin/_components/Toast";
 import { fotoKecil } from "@/lib/fotoKecil";
@@ -14,9 +14,13 @@ import { nadaUjung, WARNA_NADA, type TitikUjungPeta } from "../_hooks/useUjungPe
  * — dengan garis putus-putus dari gardunya, supaya terlihat jurusan mana yang
  * diukur dan seberapa jauh.
  *
- * Hanya elemen kanvas (lingkaran & garis); popup — termasuk foto mini alat
- * ukurnya (diperkecil server web kita, bukan Supabase) — dibuat saat diklik.
+ * Lingkaran & garis di kanvas, plus label tetap kecil per titik ukur
+ * (tegangan terendah, jurusan, tanggal, R/S/T). Klik = popup lengkap — termasuk foto mini alat
+ * ukurnya (diperkecil server web kita, bukan Supabase).
  */
+/** "2026-11-12" → "12-11-26". */
+const tglPendek = (s: string) => s.slice(2, 10).split("-").reverse().join("-");
+
 function IsiPopup({
   t,
   bolehSetujui,
@@ -130,6 +134,18 @@ function LapisanUjung({
             fillOpacity: t.status_tampil === "Disetujui" ? 1 : 0.65,
           }}
         >
+          {/* Label tetap: hasil ukur titik ini sendiri, bukan info gardu. */}
+          <Tooltip
+            permanent
+            direction="top"
+            offset={[0, -8]}
+            className="!px-1.5 !py-1 !rounded !text-[10px] !leading-tight !shadow-md"
+          >
+            <p className="font-semibold tabular-nums">
+              <b style={{ color: WARNA_NADA[nadaUjung(t.v_min)] }}>{t.v_min} V</b> · jur. {t.jurusan} · {tglPendek(t.tgl_ukur)}
+            </p>
+            <p className="text-gray-500 tabular-nums">R {t.v_rn} · S {t.v_sn} · T {t.v_tn}</p>
+          </Tooltip>
           <Popup>
             <IsiPopup t={t} bolehSetujui={bolehSetujui} oleh={oleh} onDisetujui={onDisetujui} />
           </Popup>

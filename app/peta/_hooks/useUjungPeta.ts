@@ -40,6 +40,8 @@ export interface TitikUjungPeta {
   tiang_rekomendasi_kode: string | null;
   gardu_lat: number | null;
   gardu_lng: number | null;
+  /** Alamat gardu dari master (null = kosong / gardu tidak ada di master). */
+  gardu_alamat: string | null;
 }
 
 export interface SaringUjung {
@@ -53,6 +55,26 @@ const KOLOM =
   "id,gardu_kode,ulp,jurusan,v_rn,v_sn,v_tn,v_min,lat,lng,foto_url,tgl_ukur,petugas_nama,status_tampil,jarak_rekomendasi_m,jarak_gardu_m,tiang_rekomendasi_kode,gardu_lat,gardu_lng";
 
 const dua = (n: number) => String(n).padStart(2, "0");
+
+/** `in` masuk ke URL — dipecah supaya tidak menabrak batas panjang URL. */
+const POTONG_KODE = 150;
+const kunciAlamat = (ulp: string, kode: string) => `${ulp.toUpperCase()}|${kode.toUpperCase()}`;
+
+/** Alamat gardu untuk semua titik — sekali per muat, bukan per titik. */
+async function muatAlamat(kodeGardu: string[]): Promise<Map<string, string>> {
+  const peta = new Map<string, string>();
+  for (let j = 0; j < kodeGardu.length; j += POTONG_KODE) {
+    const { data, error } = await supabaseBrowser
+      .from("gardu")
+      .select("kode,ulp,alamat")
+      .in("kode", kodeGardu.slice(j, j + POTONG_KODE));
+    if (error) throw new Error(error.message);
+    for (const g of data ?? []) {
+      if (g.alamat) peta.set(kunciAlamat(String(g.ulp), String(g.kode)), String(g.alamat));
+    }
+  }
+  return peta;
+}
 
 /** Sisakan pengukuran terakhir tiap gardu + jurusan. */
 const terakhirSaja = (daftar: TitikUjungPeta[]) => {
@@ -91,6 +113,8 @@ export function useUjungPeta(aktif: boolean, ulp: string, tahun: number, bulan: 
           return q.order("id");
         });
         if (!hidup) return;
+        const alamat = await muatAlamat([...new Set(data.map((r) => String(r.gardu_kode).toUpperCase()))]);
+        if (!hidup) return;
         const baris = data.map((r): TitikUjungPeta => ({
             ...(r as unknown as TitikUjungPeta),
             v_rn: Number(r.v_rn), v_sn: Number(r.v_sn), v_tn: Number(r.v_tn), v_min: Number(r.v_min),
@@ -99,6 +123,7 @@ export function useUjungPeta(aktif: boolean, ulp: string, tahun: number, bulan: 
             jarak_gardu_m: r.jarak_gardu_m === null ? null : Number(r.jarak_gardu_m),
             gardu_lat: r.gardu_lat === null ? null : Number(r.gardu_lat),
             gardu_lng: r.gardu_lng === null ? null : Number(r.gardu_lng),
+            gardu_alamat: alamat.get(kunciAlamat(String(r.ulp), String(r.gardu_kode))) ?? null,
         }));
         setSemua(tahun === 0 || bulan === 0 ? terakhirSaja(baris) : baris);
         setGalat(null);
