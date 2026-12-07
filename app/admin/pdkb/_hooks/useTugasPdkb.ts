@@ -5,6 +5,7 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
 import { fetchAllRows } from "@/lib/supabasePaginate";
 import type { JenisPdkb } from "./usePdkb";
 import { hariIniWita } from "@/app/admin/_components/KepalaUrut";
+import { perkecilFoto } from "@/lib/gambarSurvey/latar";
 
 /**
  * Tab "Temuan ditugaskan" — semua tugas ke PDKB (`pdkb_tugas`): temuan JTM/JTR
@@ -57,19 +58,35 @@ export interface TugasPdkb {
   dikerjakanTgl: string | null;
 }
 
+/** Temuan baru dari web (`buat_tugas_pdkb`, 7 Des 2026). Foto temuan + lokasi wajib. */
+export interface IsianTemuanPdkb {
+  jenis: JenisPdkb;
+  penyulang: string;
+  gardu: string;
+  uraian: string;
+  lokasi: string;
+  koordinat: string;
+  prioritas: string;
+  catatan: string;
+  fotoTemuan: File;
+  fotoLokasi: File;
+}
+
 const teks = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
 
 const peta = (r: Record<string, unknown>): TugasPdkb => {
   const source = (r.source as string) ?? "";
   const lokasi = teks(r.lokasi);
-  const gardu = source === "temuan_gardu" ? (lokasi?.match(/^Gardu (\S+)/)?.[1] ?? null) : null;
   const jj = teks(r.jenis_jaringan);
+  // Temuan gardu dari web (tugas_manual tanpa jenis_jaringan) juga berlokasi "Gardu XXX · …".
+  const asalGardu = source === "temuan_gardu" || (source === "tugas_manual" && !jj && !!lokasi?.startsWith("Gardu "));
+  const gardu = asalGardu ? (lokasi?.match(/^Gardu (\S+)/)?.[1] ?? null) : null;
   return {
     id: r.id as string,
     tabel: r.tabel === "inspeksi_pohon" ? "inspeksi_pohon" : "inspeksi",
     sumberKode: source,
     sumber: SUMBER[source] ?? "Temuan",
-    jenis: source === "temuan_gardu" ? "GARDU"
+    jenis: asalGardu ? "GARDU"
       : jj === "JTM" || jj === "JTR" ? jj
       : source === "inspeksi_jtr" ? "JTR" : source === "inspeksi_jtm" ? "JTM" : null,
     garduKode: gardu,
@@ -166,5 +183,35 @@ export function useTugasPdkb(ulp: string, tahun: number, bulan: number) {
     if (data) setSemua((p) => p.map((x) => (x.id === id && x.tabel === tabel ? peta(data) : x)));
   };
 
-  return { semua, baris, belum, hitung, loading, galat, status, setStatus, cari, setCari, muat, segarkanSatu };
+  /** Temuan baru → tugas PDKB. Foto diunggah dulu, lalu satu RPC; tugas baru disisipkan di atas. */
+  const buat = async (v: IsianTemuanPdkb, oleh: string) => {
+    const kunci = crypto.randomUUID();
+    const unggah = async (f: File, nama: string) => {
+      const jalur = `pdkb/temuan/${kunci}/${Date.now()}-${nama}.jpg`;
+      const { error } = await supabaseBrowser.storage
+        .from("inspections")
+        .upload(jalur, await perkecilFoto(f, 1024, 0.6), { contentType: "image/jpeg" });
+      if (error) throw new Error(`Foto ${nama} gagal diunggah: ${error.message}`);
+      return supabaseBrowser.storage.from("inspections").getPublicUrl(jalur).data.publicUrl;
+    };
+    const [fotoTemuan, fotoLokasi] = await Promise.all([unggah(v.fotoTemuan, "temuan"), unggah(v.fotoLokasi, "lokasi")]);
+    const { data, error } = await supabaseBrowser.rpc("buat_tugas_pdkb", {
+      p_jenis: v.jenis,
+      p_penyulang: v.penyulang || null,
+      p_gardu: v.gardu || null,
+      p_uraian: v.uraian,
+      p_lokasi: v.lokasi || null,
+      p_koordinat: v.koordinat || null,
+      p_prioritas: v.prioritas,
+      p_catatan: v.catatan || null,
+      p_foto_temuan: fotoTemuan,
+      p_foto_lokasi: fotoLokasi,
+      p_nama: oleh,
+    });
+    if (error) throw new Error(/buat_tugas_pdkb/.test(error.message) ? "Jalankan scripts/pdkb-tanpa-foto-dan-temuan.sql di Supabase dulu." : error.message);
+    const { data: baru } = await supabaseBrowser.from("pdkb_tugas").select("*").eq("id", String(data)).eq("tabel", "inspeksi").maybeSingle();
+    if (baru) setSemua((p) => [peta(baru), ...p]);
+  };
+
+  return { semua, baris, belum, hitung, loading, galat, status, setStatus, cari, setCari, muat, segarkanSatu, buat };
 }

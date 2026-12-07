@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarCheck, ClipboardList, ClipboardPlus, Hourglass, LayoutDashboard, ListChecks, TriangleAlert } from "lucide-react";
+import { CalendarCheck, ClipboardList, ClipboardPlus, Hourglass, FilePlus2, LayoutDashboard, ListChecks, TriangleAlert } from "lucide-react";
 import { hariIniWita } from "@/app/admin/_components/KepalaUrut";
+import { bacaKoordinat } from "@/lib/koordinat";
 import { useCurrentUser } from "@/app/admin/_context/UserContext";
 import { CHIP, CHIP_OFF, CHIP_ON } from "@/app/admin/_ui";
 import IsiKepala from "@/app/admin/_kit/IsiKepala";
@@ -17,6 +18,8 @@ import DetailPdkbModal from "./_components/DetailPdkbModal";
 import CatatPdkbModal from "./_components/CatatPdkbModal";
 import TugasPdkb from "./_components/TugasPdkb";
 import DashboardPdkb from "./_components/DashboardPdkb";
+import BuatTemuanPdkbModal from "./_components/BuatTemuanPdkbModal";
+import TandaiSelesaiModal, { type IsiTandai } from "./_components/TandaiSelesaiModal";
 
 /**
  * PDKB (24 Nov 2026, scripts/pdkb.sql) — web saja dulu.
@@ -24,6 +27,8 @@ import DashboardPdkb from "./_components/DashboardPdkb";
  * Pekerjaan dicatat ADMIN di tabel sendiri, tidak dihitung realisasi
  * Pemeliharaan Jaringan; temuan JTM/JTR/gardu yang ditugaskan ke PDKB muncul
  * di tab Temuan ditugaskan, dan "Catat hasil" menutup tugasnya.
+ * 7 Des 2026: admin membuat "Temuan baru" untuk PDKB dari web, dan tugas yang
+ * sudah lama dikerjakan bisa ditutup tanpa foto (satu-satu atau sekaligus).
  */
 
 const TABS = [
@@ -42,6 +47,8 @@ export default function PdkbPage() {
   const [idDetail, setIdDetail] = useState<string | null>(null);
   /** null = tertutup; "lepas" = pekerjaan di luar tugas; selain itu tugasnya. */
   const [catat, setCatat] = useState<Tugas | "lepas" | null>(null);
+  const [temuanBaru, setTemuanBaru] = useState(false);
+  const [tandai, setTandai] = useState<Tugas[] | null>(null);
   const o = usePdkb(user);
   const t = useTugasPdkb(o.ulp, o.tahun, o.bulan);
 
@@ -58,6 +65,20 @@ export default function PdkbPage() {
   };
   const hariIni = hariIniWita();
   const pekerjaanHariIni = o.semua.filter((b) => b.tgl === hariIni && b.status !== "Dibatalkan");
+
+  /** Tandai sekaligus: satu tugas → satu catatan tanpa foto, isian dari tugasnya. */
+  const tandaiSatu = async (x: Tugas, isi: IsiTandai) => {
+    const titik = x.koordinat ? bacaKoordinat(x.koordinat) : null;
+    const lat = titik && "titik" in titik ? titik.titik.lat : null;
+    const lng = titik && "titik" in titik ? titik.titik.lng : null;
+    await o.simpan({
+      ulp: x.ulp, jenis: x.jenis ?? "JTM", penyulang: x.penyulang, garduKode: x.garduKode ?? "",
+      kategori: "", pekerjaan: x.uraian, alamat: x.lokasi ?? "", lat, lng,
+      tgl: isi.tgl, pelaksana: isi.pelaksana, catatan: isi.catatan,
+      inspeksiId: x.id, tugasTabel: x.tabel, kategoriTambahan: [],
+      fotoSebelum: null, fotoSesudah: null, fotoProses: null, tanpaFoto: true,
+    }, oleh, false);
+  };
 
   return (
     <div className="text-ink flex flex-col gap-4">
@@ -108,7 +129,17 @@ export default function PdkbPage() {
           <TabelPdkb baris={pekerjaanHariIni} loading={o.loading} onDetail={(b) => setIdDetail(b.id)} />
         </>
       ) : tab === "tugas" || tab === "belum" ? (
-        <TugasPdkb key={tab} o={t} onCatat={setCatat} hanyaBelum={tab === "belum"} />
+        <>
+          <div className="flex justify-end -mb-2">
+            <button
+              onClick={() => setTemuanBaru(true)}
+              className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-brand-600 text-white text-[13px] font-semibold shadow-sm hover:bg-brand-700 transition-colors"
+            >
+              <FilePlus2 size={13} /> Temuan baru
+            </button>
+          </div>
+          <TugasPdkb key={tab} o={t} onCatat={setCatat} hanyaBelum={tab === "belum"} onTandai={setTandai} />
+        </>
       ) : tab === "dashboard" ? (
         <DashboardPdkb key={`${o.ulp}-${o.tahun}`} ulp={o.ulp} tahun={o.tahun} />
       ) : o.galat && !o.loading ? (
@@ -134,6 +165,19 @@ export default function PdkbPage() {
             await o.simpan(v, oleh);
             if (v.inspeksiId && v.tugasTabel) await t.segarkanSatu(v.inspeksiId, v.tugasTabel);
           }}
+        />
+      )}
+
+      {temuanBaru && (
+        <BuatTemuanPdkbModal ulp={o.ulp} onTutup={() => setTemuanBaru(false)} onBuat={(v) => t.buat(v, oleh)} />
+      )}
+
+      {tandai && (
+        <TandaiSelesaiModal
+          tugas={tandai}
+          onTutup={() => setTandai(null)}
+          simpanSatu={tandaiSatu}
+          onSelesai={() => { t.muat(); o.muat(); }}
         />
       )}
 

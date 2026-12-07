@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, ClipboardCheck, Loader2, MapPin, TriangleAlert } from "lucide-react";
+import { CheckCheck, ChevronLeft, ChevronRight, ClipboardCheck, Loader2, MapPin, TriangleAlert } from "lucide-react";
 import ModalShell from "@/app/admin/_components/ModalShell";
 import { BTN_GHOST, BTN_PRIMARY, CARD, CHIP, CHIP_OFF, CHIP_ON, EYEBROW } from "@/app/admin/_ui";
 import { KotakCari } from "@/app/admin/_kit/Field";
@@ -35,6 +35,8 @@ interface Props {
   hanyaBelum?: boolean;
   /** Tab "Hari ini": ditugaskan atau dikerjakan hari ini. */
   hariIni?: boolean;
+  /** Ada = kotak centang + "Tandai sudah dikerjakan" untuk tugas terbuka (tanpa foto). */
+  onTandai?: (t: Tugas[]) => void;
 }
 
 function Nilai({ label, children }: { label: string; children: React.ReactNode }) {
@@ -99,8 +101,11 @@ function DetailTugas({ t, onTutup, onCatat }: { t: Tugas; onTutup: () => void; o
   );
 }
 
-export default function TugasPdkb({ o, onCatat, hanyaBelum, hariIni }: Props) {
+const kunci = (t: Tugas) => `${t.tabel}:${t.id}`;
+
+export default function TugasPdkb({ o, onCatat, hanyaBelum, hariIni, onTandai }: Props) {
   const [idDetail, setIdDetail] = useState<string | null>(null);
+  const [pilih, setPilih] = useState<Set<string>>(new Set());
   const [halaman, setHalaman] = useState(1);
   const [arah, setArah] = useState<ArahUrut>("baru");
   const detail = idDetail ? (o.semua.find((t) => `${t.tabel}:${t.id}` === idDetail) ?? null) : null;
@@ -110,6 +115,12 @@ export default function TugasPdkb({ o, onCatat, hanyaBelum, hariIni }: Props) {
   const total = Math.max(1, Math.ceil(daftar.length / PAGE_SIZE));
   const hal = Math.min(halaman, total);
   const tampil = daftar.slice((hal - 1) * PAGE_SIZE, hal * PAGE_SIZE);
+  // Pilihan hanya yang masih terbuka dan masih ada di daftar (sesudah tersimpan, hilang sendiri).
+  const dipilih = onTandai ? daftar.filter((t) => terbuka(t) && pilih.has(kunci(t))) : [];
+  const bisaDipilih = tampil.filter(terbuka);
+  const semuaHalIni = bisaDipilih.length > 0 && bisaDipilih.every((t) => pilih.has(kunci(t)));
+  const balik = (ks: string[], nyala: boolean) =>
+    setPilih((p) => { const n = new Set(p); ks.forEach((k) => (nyala ? n.add(k) : n.delete(k))); return n; });
 
   return (
     <>
@@ -127,12 +138,20 @@ export default function TugasPdkb({ o, onCatat, hanyaBelum, hariIni }: Props) {
           </>
         )}
         <KotakCari nilai={o.cari} onUbah={o.setCari} placeholder="Cari penyulang / gardu / temuan" lebar="w-[240px]" />
+        {onTandai && dipilih.length > 0 && (
+          <div className="ml-auto flex items-center gap-2">
+            <button onClick={() => setPilih(new Set())} className="text-xs font-semibold text-ink-soft hover:text-ink">Batal pilih</button>
+            <button onClick={() => onTandai(dipilih)} className={BTN_PRIMARY}>
+              <CheckCheck size={14} /> Tandai {dipilih.length} sudah dikerjakan
+            </button>
+          </div>
+        )}
       </div>
       <p className="text-[11px] text-ink-muted -mt-2">
         {hariIni
           ? "Tugas yang ditugaskan atau dikerjakan hari ini."
           : hanyaBelum
-          ? "Semua tugas PDKB yang belum selesai, apa pun bulannya — tekan “Catat hasil” bila sudah dikerjakan."
+          ? "Semua tugas PDKB yang belum selesai, apa pun bulannya — “Catat hasil” bila sudah dikerjakan; yang sudah lama dikerjakan tanpa foto bisa dicentang lalu ditandai sekaligus."
           : "Tugas yang belum dikerjakan selalu tampil, apa pun bulannya. Yang selesai atau dibatalkan mengikuti bulan ditugaskan."}
       </p>
 
@@ -153,7 +172,7 @@ export default function TugasPdkb({ o, onCatat, hanyaBelum, hariIni }: Props) {
         <div className={`${CARD} p-10 text-center`}>
           <p className="text-sm font-semibold text-ink">{hariIni ? "Tidak ada tugas PDKB hari ini" : hanyaBelum ? "Tidak ada tugas PDKB yang belum selesai" : "Tidak ada temuan yang ditugaskan ke PDKB"}</p>
           <p className="text-xs text-ink-soft mt-1.5 max-w-md mx-auto">
-            Tugas lahir dari Temuan JTM/JTR (Tugaskan → PDKB) dan Perlu Perbaikan gardu (Jadikan WO → PDKB).
+            Tugas lahir dari Temuan JTM/JTR (Tugaskan → PDKB), Perlu Perbaikan gardu (Jadikan WO → PDKB), dan tombol “Temuan baru”.
           </p>
         </div>
       ) : (
@@ -162,6 +181,13 @@ export default function TugasPdkb({ o, onCatat, hanyaBelum, hariIni }: Props) {
             <table className="w-full border-collapse text-sm">
               <thead className="kepala-kit bg-surface">
                 <tr>
+                  {onTandai && (
+                    <th className={`${TH} w-8`}>
+                      <input type="checkbox" aria-label="Pilih semua di halaman ini" className="w-4 h-4 accent-navy-600"
+                        checked={semuaHalIni} disabled={!bisaDipilih.length}
+                        onChange={(e) => balik(bisaDipilih.map(kunci), e.target.checked)} />
+                    </th>
+                  )}
                   <KepalaUrut label="Tanggal" arah={arah} onUbah={(a) => { setArah(a); setHalaman(1); }} className={TH} />
                   <th className={TH}><IkonKolom teks="Penyulang" />Penyulang / Gardu</th>
                   <th className={TH}><IkonKolom teks="Jenis" />Jenis</th>
@@ -175,7 +201,15 @@ export default function TugasPdkb({ o, onCatat, hanyaBelum, hariIni }: Props) {
               </thead>
               <tbody>
                 {tampil.map((t) => (
-                  <tr key={`${t.tabel}:${t.id}`} onClick={() => setIdDetail(`${t.tabel}:${t.id}`)} className="cursor-pointer hover:bg-navy-50/60 transition-colors">
+                  <tr key={kunci(t)} onClick={() => setIdDetail(kunci(t))} className="cursor-pointer hover:bg-navy-50/60 transition-colors">
+                    {onTandai && (
+                      <td className={TD} onClick={(e) => e.stopPropagation()}>
+                        {terbuka(t) && (
+                          <input type="checkbox" aria-label="Pilih tugas" className="w-4 h-4 accent-navy-600"
+                            checked={pilih.has(kunci(t))} onChange={(e) => balik([kunci(t)], e.target.checked)} />
+                        )}
+                      </td>
+                    )}
                     <td className={`${TD} text-xs font-medium whitespace-nowrap`}>
                       {tglAman(t.tanggal)}
                       {!t.ditugaskan && t.tanggal && <span className="block text-[10px] text-ink-muted">tanggal dibuat</span>}

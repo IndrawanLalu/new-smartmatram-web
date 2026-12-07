@@ -50,6 +50,8 @@ export interface PekerjaanPdkb {
   dikoreksiOleh: string | null;
   /** Satu pekerjaan berbanyak kategori (kategori-banyak.sql) — null = sendiri. */
   kelompokId: string | null;
+  /** Dicatat tanpa foto — pekerjaan lama (pdkb-tanpa-foto-dan-temuan.sql). */
+  tanpaFoto: boolean;
 }
 
 /** Isian yang boleh dikoreksi. Foto, titik, ULP tidak — bukti / hak akses. */
@@ -87,8 +89,11 @@ export interface IsianPdkb {
   kategoriTambahan: string[];
   /** Boleh kosong bila ber-tugas dan tugasnya punya foto temuan. */
   fotoSebelum: File | null;
-  fotoSesudah: File;
+  /** Wajib, kecuali `tanpaFoto`. */
+  fotoSesudah: File | null;
   fotoProses: File | null;
+  /** Pekerjaan sudah lama dikerjakan, foto tidak ada — catatan wajib. */
+  tanpaFoto: boolean;
 }
 
 const teks = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
@@ -124,6 +129,8 @@ const peta = (r: Record<string, unknown>): PekerjaanPdkb => ({
   dikoreksiAt: teks(r.dikoreksi_at),
   dikoreksiOleh: teks(r.dikoreksi_oleh),
   kelompokId: teks(r.kelompok_id),
+  // Baris kategori tambahan disalin tanpa kolom tanpa_foto → kenali dari foto kosong.
+  tanpaFoto: r.tanpa_foto === true || !r.foto_sesudah_url,
 });
 
 const dua = (n: number) => String(n).padStart(2, "0");
@@ -218,7 +225,8 @@ export function usePdkb(user: CurrentUser) {
   };
 
   /** Foto diunggah dulu, baru satu RPC; id dibuat di sini supaya klik ganda tidak dobel. */
-  const simpan = async (v: IsianPdkb, oleh: string) => {
+  /** `segarkan: false` untuk tandai sekaligus — pemanggil memuat ulang sekali di akhir. */
+  const simpan = async (v: IsianPdkb, oleh: string, segarkan = true) => {
     const id = crypto.randomUUID();
     const unggah = async (f: File, nama: string) => {
       const jalur = `pdkb/${id}/${Date.now()}-${nama}.jpg`;
@@ -231,7 +239,7 @@ export function usePdkb(user: CurrentUser) {
     };
     const [sebelum, sesudah, proses] = await Promise.all([
       v.fotoSebelum ? unggah(v.fotoSebelum, "sebelum") : Promise.resolve(null),
-      unggah(v.fotoSesudah, "sesudah"),
+      v.fotoSesudah ? unggah(v.fotoSesudah, "sesudah") : Promise.resolve(null),
       v.fotoProses ? unggah(v.fotoProses, "proses") : Promise.resolve(null),
     ]);
     const { error } = await supabaseBrowser.rpc("simpan_pekerjaan_pdkb", {
@@ -246,10 +254,12 @@ export function usePdkb(user: CurrentUser) {
         tugas_tabel: v.tugasTabel,
         kategori_tambahan: v.kategori ? v.kategoriTambahan : [],
         foto_sebelum_url: sebelum, foto_sesudah_url: sesudah, foto_proses_url: proses,
+        tanpa_foto: v.tanpaFoto,
         oleh,
       },
     });
     if (error) throw new Error(/kategori_tambahan|_pdkb_tambah_kategori/.test(error.message) ? "Jalankan scripts/kategori-banyak.sql di Supabase dulu." : error.message);
+    if (!segarkan) return;
     // Hanya masuk daftar bila tanggalnya di periode yang tampil.
     const { awal, akhir } = rentang(tahun, bulan);
     if (!(v.tgl >= awal && v.tgl < akhir && (ulp === "SEMUA" || ulp === v.ulp))) return;

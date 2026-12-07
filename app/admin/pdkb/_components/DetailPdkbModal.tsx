@@ -143,6 +143,11 @@ export default function DetailPdkbModal({ b, oleh, onTutup, onBatalkan, kategori
           </a>
         )}
 
+        {b.tanpaFoto && (
+          <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+            Dicatat <b>tanpa foto</b> — pekerjaan sudah lama dikerjakan. Alasannya di Catatan.
+          </p>
+        )}
         <div className="flex flex-wrap gap-3">
           <Foto url={b.fotoSebelum} label="Sebelum" />
           {b.fotoProses && <Foto url={b.fotoProses} label="Proses" />}

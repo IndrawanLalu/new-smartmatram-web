@@ -91,6 +91,7 @@ export default function TabelPdkb({ baris, loading, onDetail }: Props) {
                   <div className="flex gap-1">
                     {b.fotoSebelum && <Mini url={b.fotoSebelum} label="Sebelum" />}
                     {b.fotoSesudah && <Mini url={b.fotoSesudah} label="Sesudah" />}
+                    {b.tanpaFoto && <span className="text-[10px] text-ink-muted italic whitespace-nowrap">tanpa foto</span>}
                   </div>
                 </td>
                 <td className={`${TD} text-xs text-ink-soft max-w-48`}><p className="line-clamp-2">{b.woLabel ?? "-"}</p></td>

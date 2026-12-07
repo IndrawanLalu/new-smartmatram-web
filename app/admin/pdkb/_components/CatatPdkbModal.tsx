@@ -18,7 +18,9 @@ import type { TugasPdkb } from "../_hooks/useTugasPdkb";
  * Catat pekerjaan PDKB (24 Nov 2026). Dari tab Temuan ditugaskan ("Catat
  * hasil") isiannya terisi dari tugas itu dan menyimpannya MENUTUP tugasnya;
  * foto sebelum boleh kosong bila tugasnya punya foto temuan. Tanpa tugas =
- * pekerjaan di luar tugas. Foto sesudah selalu wajib.
+ * pekerjaan di luar tugas. Foto sesudah wajib — kecuali dicentang "Sudah lama
+ * dikerjakan, foto tidak ada" (7 Des 2026): foto boleh kosong, catatan wajib,
+ * tanggal tetap tanggal sebenarnya (ikut LM bulan itu).
  */
 
 const ID_FORM = "form-catat-pdkb";
@@ -52,6 +54,7 @@ export default function CatatPdkbModal({ ulp, kategori, tugas, onTutup, onSimpan
   });
   const [foto, setFoto] = useState<{ sebelum: File | null; sesudah: File | null; proses: File | null }>({ sebelum: null, sesudah: null, proses: null });
   const [sibuk, setSibuk] = useState(false);
+  const [tanpaFoto, setTanpaFoto] = useState(false);
   const [kategoriLain, setKategoriLain] = useState<string[]>([]);
   const ubah = (p: Partial<typeof v>) => setV((x) => ({ ...x, ...p }));
 
@@ -74,11 +77,12 @@ export default function CatatPdkbModal({ ulp, kategori, tugas, onTutup, onSimpan
   const sebelumAda = !!foto.sebelum || !!tugas?.foto;
   const siap =
     jenis !== "" && !!v.ulp && (jenis === "GARDU" ? !!v.gardu.trim() : !!v.penyulang) &&
-    !!v.pekerjaan.trim() && !!v.tgl && !!v.pelaksana.trim() && sebelumAda && !!foto.sesudah && !titikSalah;
+    !!v.pekerjaan.trim() && !!v.tgl && !!v.pelaksana.trim() && !titikSalah &&
+    (tanpaFoto ? !!v.catatan.trim() : sebelumAda && !!foto.sesudah);
 
   const kirim = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!siap || !foto.sesudah) return;
+    if (!siap) return;
     setSibuk(true);
     try {
       await onSimpan({
@@ -100,6 +104,7 @@ export default function CatatPdkbModal({ ulp, kategori, tugas, onTutup, onSimpan
         fotoSebelum: foto.sebelum,
         fotoSesudah: foto.sesudah,
         fotoProses: foto.proses,
+        tanpaFoto,
       });
       toast.success(tugas ? "Hasil tercatat — tugasnya ditutup Selesai." : "Pekerjaan PDKB tercatat.");
       onTutup();
@@ -211,14 +216,26 @@ export default function CatatPdkbModal({ ulp, kategori, tugas, onTutup, onSimpan
           </Isian>
         </div>
 
+        <label className="flex items-start gap-2 rounded-lg border border-line bg-surface px-3 py-2.5 cursor-pointer select-none">
+          <input type="checkbox" checked={tanpaFoto} onChange={(e) => setTanpaFoto(e.target.checked)} className="mt-0.5 w-4 h-4 accent-navy-600" />
+          <span className="text-sm">
+            <b className="text-ink">Sudah lama dikerjakan — foto tidak ada</b>
+            <span className="block text-[11px] text-ink-muted">
+              Foto boleh kosong; catatan wajib. Isi tanggal saat pekerjaan sebenarnya dikerjakan — dihitung LM bulan itu.
+            </span>
+          </span>
+        </label>
+
+        {!tanpaFoto && (
         <div className="flex flex-wrap gap-3">
           <PilihFoto label={tugas?.foto ? "Foto sebelum (bawaan: foto temuan)" : "Foto sebelum"} wajib={!tugas?.foto}
             onFile={(f) => setFoto((x) => ({ ...x, sebelum: f }))} />
           <PilihFoto label="Foto proses" onFile={(f) => setFoto((x) => ({ ...x, proses: f }))} />
           <PilihFoto label="Foto sesudah" wajib onFile={(f) => setFoto((x) => ({ ...x, sesudah: f }))} />
         </div>
+        )}
 
-        <Isian label="Catatan">
+        <Isian label="Catatan" wajib={tanpaFoto}>
           <textarea value={v.catatan} onChange={(e) => ubah({ catatan: e.target.value })} rows={2}
             className={`${FIELD} h-auto py-2`} placeholder="mis. nomor SPK / laporan PDKB" />
         </Isian>
