@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { ChevronDown, SlidersHorizontal, Save, RotateCcw, CheckCircle2 } from "lucide-react";
 import type { AnomalySettings } from "@/lib/anomaliGardu";
 
@@ -422,10 +422,12 @@ interface Props {
   ulpLabel: string;
   onSave: (patch: Partial<AnomalySettings>) => Promise<boolean>;
   onReset: () => Promise<void>;
+  /** Pengaturan lain yang ikut di panel ini tapi disimpan sendiri (batas N–G). */
+  children?: ReactNode;
 }
 
 export default function AnomalySettingsPanel({
-  settings, loading, saving, savedAt, ulpLabel, onSave, onReset,
+  settings, loading, saving, savedAt, ulpLabel, onSave, onReset, children,
 }: Props) {
   const [open, setOpen]   = useState(false);
   const [draft, setDraft] = useState<AnomalySettings>(settings);
@@ -534,6 +536,8 @@ export default function AnomalySettingsPanel({
               onChange={patchDraftKva}
             />
           </div>
+
+          {children}
 
           {/* Actions */}
           <div className="flex items-center justify-between pt-2 border-t border-line">

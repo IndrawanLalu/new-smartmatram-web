@@ -31,6 +31,7 @@ const PILIHAN_SUMBER = [
   { nilai: "", label: "Semua asal" },
   { nilai: "pemeliharaan", label: "Pemeliharaan Gardu" },
   { nilai: "inspeksi_gardu", label: "Inspeksi Gardu" },
+  { nilai: "pengukuran", label: "Pengukuran Gardu" },
 ] as const;
 
 /** Nama jalur WO di layar. */
@@ -420,6 +421,9 @@ function Baris({ b, pilihAktif, bisaPilih, terpilih, onPilih, onRincian, tampilU
         <p className="text-xs text-attention font-medium">{b.nilai_label ?? b.nilai ?? "—"}</p>
         {b.sumber === "inspeksi_gardu" && (
           <span className="mt-0.5 inline-block text-[10px] px-1.5 rounded bg-sky-50 text-sky-700">Inspeksi Gardu</span>
+        )}
+        {b.sumber === "pengukuran" && (
+          <span className="mt-0.5 inline-block text-[10px] px-1.5 rounded bg-violet-50 text-violet-700">Pengukuran Gardu</span>
         )}
       </td>
 

@@ -58,6 +58,7 @@ import PenyeimbanganTab from "./_components/PenyeimbanganTab";
 import WoPengukuranMenu from "./_components/WoPengukuranMenu";
 import AlertDetailModal from "./_components/AlertDetailModal";
 import AnomalySettingsPanel from "./_components/AnomalySettingsPanel";
+import BatasTegNg from "./_components/BatasTegNg";
 import { useYearlyStats } from "./_hooks/useYearlyStats";
 import { useAnomalySettings } from "@/app/admin/_hooks/useAnomalySettings";
 import { detectAnomali, hasThresholdCriteria } from "@/lib/anomaliGardu";
@@ -421,7 +422,9 @@ export default function PengukuranGarduPage() {
         ulpLabel={activeUlp === "ALL" ? "Semua ULP" : `ULP ${activeUlp}`}
         onSave={saveSettings}
         onReset={resetSettings}
-      />
+      >
+        <BatasTegNg ulp={activeUlp} bolehAtur={canManageSettings(user.role)} />
+      </AnomalySettingsPanel>
 
       <IsiKepala>
         <TabPil tab={TABS.map((t) => ({ kunci: t.key, label: t.label, ikon: t.icon }))} aktif={activeTab} onPilih={setActiveTab} />

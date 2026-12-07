@@ -26,8 +26,9 @@ export interface BarisPerbaikan {
   sudah_di_wo: boolean;
   wo_item_id: string | null;
   ditugaskan_pada: string | null;
-  /** Asal temuan: catatan Pemeliharaan Gardu atau kunjungan Inspeksi Gardu. */
-  sumber: "pemeliharaan" | "inspeksi_gardu";
+  /** Asal temuan: Pemeliharaan Gardu, Inspeksi Gardu, atau Pengukuran Gardu
+   *  (tegangan netral–ground di atas batas ULP — pengukuran-teg-ng.sql). */
+  sumber: SumberTemuan;
   temuan_id: string | null;
   // ── hargardu-temuan-wo.sql ──
   /** 'Di-WO' · 'Belum bisa' (regu menulis alasan) · null = belum di-WO. */
@@ -44,6 +45,8 @@ export interface BarisPerbaikan {
   dikerjakan?: { pada: string | null; oleh: string | null; fotoSesudah: string | null; jalur: string | null; id: string };
 }
 
+export type SumberTemuan = "pemeliharaan" | "inspeksi_gardu" | "pengukuran";
+
 /** normal = ditandai normal admin (hargardu-tandai-normal.sql), bukan temuan. */
 export type StatusTemuan = "belum" | "sudah" | "dikerjakan" | "normal" | "semua";
 
@@ -53,7 +56,7 @@ export interface SaringPerbaikan {
   /** Kondisi (nilai) temuan dalam item terpilih, mis. "Rusak". */
   kondisi: string;
   /** "" = semua asal. */
-  sumber: "" | "pemeliharaan" | "inspeksi_gardu";
+  sumber: "" | SumberTemuan;
   wo: StatusTemuan;
   cari: string;
 }
@@ -72,7 +75,7 @@ const dariDikerjakan = (r: BarisDikerjakan): BarisPerbaikan => ({
   item_kode: r.item_kode, item_nama: r.item_nama, kelompok: r.kelompok ?? "", bagian: r.bagian, nilai: null,
   nilai_label: r.nilai_label, catatan: r.uraian, ditemukan_pada: r.ditemukan_pada, pemeliharaan_id: "",
   pr_keterangan: null, catatan_perbaikan: null, sudah_di_wo: true, wo_item_id: null, ditugaskan_pada: r.ditugaskan_pada,
-  sumber: r.sumber === "inspeksi_gardu" ? "inspeksi_gardu" : "pemeliharaan", temuan_id: r.temuan_id,
+  sumber: r.sumber === "inspeksi_gardu" || r.sumber === "pengukuran" ? r.sumber : "pemeliharaan", temuan_id: r.temuan_id,
   tl_status: "Dikerjakan", jalur: r.jalur, foto_url: r.foto_url, prioritas: r.prioritas, petugas_nama: null,
   hasil_catatan: r.hasil_catatan,
   dikerjakan: { pada: r.dikerjakan_at, oleh: r.dikerjakan_oleh, fotoSesudah: r.foto_sesudah_url, jalur: r.jalur, id: r.id },

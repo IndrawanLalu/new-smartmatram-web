@@ -49,7 +49,7 @@ export default function RincianTemuanModal({ b, onTutup, onTugaskan, onTandaiNor
     ["Gardu", [b.gardu_kode, b.gardu_nama].filter(Boolean).join(" · ")],
     ["Alamat", b.gardu_alamat],
     ["Penyulang · ULP", [b.penyulang, b.ulp].filter(Boolean).join(" · ")],
-    ["Asal temuan", b.sumber === "inspeksi_gardu" ? "Inspeksi Gardu" : "Pemeliharaan Gardu"],
+    ["Asal temuan", b.sumber === "inspeksi_gardu" ? "Inspeksi Gardu" : b.sumber === "pengukuran" ? "Pengukuran Gardu" : "Pemeliharaan Gardu"],
     ["Bagian", b.bagian && b.bagian !== "-" ? b.bagian : null],
     ["Prioritas", b.prioritas],
     ["Ditemukan", `${waktu(b.ditemukan_pada)}${b.petugas_nama ? ` · ${b.petugas_nama}` : ""}`],
