@@ -9,7 +9,7 @@ import IsiTopbar from "@/app/admin/_kit/IsiTopbar";
 import { KotakCari } from "@/app/admin/_kit/Field";
 import { PilihUlp } from "@/app/admin/_kit/Saringan";
 import { tglAman } from "@/app/admin/_components/KepalaUrut";
-import { STATUS_LIGA, useLiga } from "./_hooks/useLiga";
+import { STATUS_LIGA, tidakBisa, useLiga } from "./_hooks/useLiga";
 import { DetailLiga, KeluarkanBanyak } from "./_components/ModalLiga";
 import TugaskanLigaModal from "./_components/TugaskanLigaModal";
 
@@ -148,7 +148,10 @@ export default function LigaPage() {
                     <td className={`${TD} whitespace-nowrap`}>{t.objek ?? "—"}</td>
                     <td className={`${TD} text-xs max-w-72`}><p className="line-clamp-2">{t.uraian}</p></td>
                     <td className={`${TD} text-xs text-ink-soft`}>{t.paket ?? "—"}</td>
-                    <td className={`${TD} text-xs whitespace-nowrap`}>{t.tujuan ?? <span className="text-ink-muted">Belum</span>}</td>
+                    <td className={`${TD} text-xs whitespace-nowrap`}>
+                      {t.tujuan ?? <span className="text-ink-muted">Belum</span>}
+                      {tidakBisa(t) && <p className="text-[10px] font-semibold text-red-600">Tidak bisa dikerjakan</p>}
+                    </td>
                     <td className={TD}><span className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold ${NADA[t.status]}`}>{t.status}</span></td>
                   </tr>
                 ))}
@@ -166,7 +169,7 @@ export default function LigaPage() {
         </div>
       )}
 
-      {tanya && <KeluarkanBanyak n={dipilih.length} ditugaskan={dipilih.filter((t) => t.status === "Ditugaskan").length} onTutup={() => setTanya(false)} jalan={keluarkan} />}
+      {tanya && <KeluarkanBanyak n={dipilih.length} ditugaskan={dipilih.filter((t) => t.status === "Ditugaskan" || tidakBisa(t)).length} onTutup={() => setTanya(false)} jalan={keluarkan} />}
       {tugas && (
         <TugaskanLigaModal n={dipilih.length} onTutup={() => setTugas(false)}
           tugaskan={async (x) => { const h = await o.tugaskan(dipilih.map((t) => t.kunci), x, oleh); setPilih(new Set()); return h; }} />

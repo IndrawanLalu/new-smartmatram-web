@@ -211,6 +211,7 @@ DECLARE
   gagal   JSONB := '[]'::jsonb;
 BEGIN
   IF COALESCE(cardinality(p_kunci), 0) = 0 THEN RAISE EXCEPTION 'Belum ada temuan yang dipilih.'; END IF;
+  PERFORM set_config('smart.liga', '1', true);  -- lolos _liga_kunci_tugas (liga-kunci-eksekusi.sql)
   SELECT code INTO v_peran FROM public.roles
   WHERE upper(code) = upper(btrim(COALESCE(p_peran, ''))) AND is_eksekutor LIMIT 1;
   IF v_peran IS NULL THEN RAISE EXCEPTION 'Peran % tidak dikenal atau bukan regu pelaksana.', COALESCE(p_peran, '-'); END IF;
@@ -293,6 +294,7 @@ DECLARE
   gagal JSONB := '[]'::jsonb;
 BEGIN
   IF COALESCE(cardinality(p_kunci), 0) = 0 THEN RAISE EXCEPTION 'Belum ada temuan yang dipilih.'; END IF;
+  PERFORM set_config('smart.liga', '1', true);  -- lolos _liga_kunci_tugas (liga-kunci-eksekusi.sql)
   FOREACH k IN ARRAY p_kunci LOOP
     BEGIN
       PERFORM pg_advisory_xact_lock(hashtext('liga|' || k));

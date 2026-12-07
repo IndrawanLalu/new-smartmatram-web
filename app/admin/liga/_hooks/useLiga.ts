@@ -34,6 +34,11 @@ export interface TemuanLiga {
   /** Regu tujuan, mis. "HARJAR · Regu 2 · GERUNG"; null = belum ditugaskan. */
   tujuan: string | null;
   tujuanUlp: string | null;
+  /** Hasil dari HP (liga-hp.sql): foto sesudah, catatan / alasan tidak bisa, oleh siapa. */
+  hasilFoto: string[];
+  hasilCatatan: string | null;
+  dikerjakanOleh: string | null;
+  dikerjakanPada: string | null;
 }
 
 export interface TujuanLiga { ulp: string; peran: string; regu: string | null; catatan: string }
@@ -63,7 +68,14 @@ const peta = (r: Record<string, unknown>): TemuanLiga => ({
   pada: (r.liga_at as string | null) ?? null,
   tujuan: r.liga_peran ? [r.liga_peran, r.liga_regu, r.liga_ulp].filter(Boolean).join(" · ") : null,
   tujuanUlp: (r.liga_ulp as string | null) ?? null,
+  hasilFoto: (r.liga_foto as string[] | null) ?? [],
+  hasilCatatan: (r.liga_hasil_catatan as string | null) ?? null,
+  dikerjakanOleh: (r.liga_dikerjakan_oleh as string | null) ?? null,
+  dikerjakanPada: (r.liga_dikerjakan_at as string | null) ?? null,
 });
+
+/** Regu menjawab "Tidak bisa" dari HP — kembali Menunggu, admin memutuskan. */
+export const tidakBisa = (t: TemuanLiga) => t.status === "Menunggu" && !!t.dikerjakanOleh && !!t.hasilCatatan;
 
 export function useLiga(user: CurrentUser) {
   const semuaUnit = canSeeAllUnits(user.role);

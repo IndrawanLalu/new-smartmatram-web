@@ -6,7 +6,7 @@ import { useToast } from "@/app/admin/_components/Toast";
 import ModalShell from "@/app/admin/_components/ModalShell";
 import { BTN_GHOST, BTN_PRIMARY, EYEBROW } from "@/app/admin/_ui";
 import { tglAman } from "@/app/admin/_components/KepalaUrut";
-import type { HasilLiga, TemuanLiga } from "../_hooks/useLiga";
+import { tidakBisa, type HasilLiga, type TemuanLiga } from "../_hooks/useLiga";
 
 /** Rincian satu temuan LIGA + keluarkan / kembalikan (satu / banyak). */
 
@@ -64,8 +64,27 @@ export function DetailLiga({ t, oleh, onTutup, kembalikan }: DetailProps) {
           <div><p className={EYEBROW}>Paket gerebek</p><p className="text-ink">{t.paket ?? "—"}</p></div>
           <div><p className={EYEBROW}>Catatan</p><p className="text-ink">{t.catatan ?? "—"}</p></div>
           <div className="col-span-2"><p className={EYEBROW}>Regu LIGA</p><p className="text-ink">{t.tujuan ?? "Belum ditugaskan"}</p></div>
+          {t.dikerjakanOleh && (
+            <div className="col-span-2">
+              <p className={EYEBROW}>{tidakBisa(t) ? "Tidak bisa dikerjakan" : "Hasil regu"} · {t.dikerjakanOleh} · {tglAman(t.dikerjakanPada)}</p>
+              <p className={tidakBisa(t) ? "text-red-700" : "text-ink"}>{t.hasilCatatan ?? "—"}</p>
+            </div>
+          )}
         </div>
       </div>
+      {t.status === "Selesai" && t.hasilFoto.length > 0 && (
+        <div>
+          <p className={EYEBROW}>Foto sesudah</p>
+          <div className="mt-1 flex gap-2">
+            {t.hasilFoto.map((f) => (
+              <a key={f} href={f} target="_blank" rel="noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element -- foto Supabase Storage */}
+                <img src={f} alt="Foto sesudah" className="w-28 h-28 object-cover rounded-xl border border-line" />
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
       {t.lat !== null && t.lng !== null && (
         <a href={`https://www.google.com/maps?q=${t.lat},${t.lng}`} target="_blank" rel="noreferrer"
           className="flex w-fit items-center gap-1 text-xs font-semibold text-navy-600 hover:text-navy-500">
