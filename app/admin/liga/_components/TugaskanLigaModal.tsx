@@ -84,7 +84,12 @@ export default function TugaskanLigaModal({ n, onTutup, tugaskan }: Props) {
       {ulp && peran && (
         <div>
           <PilihRegu peran={peran} ulp={ulp} nilai={regu} onPilih={setRegu} />
-          {!wajibRegu && <p className="mt-1 text-[11px] text-ink-muted">Boleh dikosongkan — tugas diterima semua regu {peran} ULP {ulp}.</p>}
+          {!wajibRegu && (
+            <p className="mt-1 text-[11px] text-ink-muted">
+              Sebaiknya dikosongkan — tugas diterima semua akun {peran || "peran ini"} ULP {ulp || "itu"}. Bila dipilih, hanya akun yang
+              login dengan nama itu (boleh bersama personil lain) yang bisa mengerjakan.
+            </p>
+          )}
         </div>
       )}
 
