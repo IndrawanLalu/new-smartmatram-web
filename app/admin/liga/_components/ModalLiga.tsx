@@ -1,23 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, MapPin, Undo2 } from "lucide-react";
+import { Loader2, MapPin, Package, Send, Undo2 } from "lucide-react";
 import { useToast } from "@/app/admin/_components/Toast";
 import ModalShell from "@/app/admin/_components/ModalShell";
 import { BTN_GHOST, BTN_PRIMARY, EYEBROW } from "@/app/admin/_ui";
 import { tglAman } from "@/app/admin/_components/KepalaUrut";
 import { tidakBisa, type HasilLiga, type TemuanLiga } from "../_hooks/useLiga";
 
-/** Rincian satu temuan LIGA + keluarkan / kembalikan (satu / banyak). */
+/**
+ * Rincian satu temuan LIGA + isi material, tugaskan / pindah regu (material
+ * wajib diisi dulu), keluarkan / kembalikan (satu / banyak).
+ */
 
 interface DetailProps {
   t: TemuanLiga;
   oleh: string;
   onTutup: () => void;
   kembalikan: (k: string[], o: string) => Promise<HasilLiga>;
+  onIsiMaterial: () => void;
+  onTugaskan: () => void;
 }
 
-export function DetailLiga({ t, oleh, onTutup, kembalikan }: DetailProps) {
+export function DetailLiga({ t, oleh, onTutup, kembalikan, onIsiMaterial, onTugaskan }: DetailProps) {
+  const bisaUbah = t.status !== "Selesai";
   const toast = useToast();
   const [sibuk, setSibuk] = useState(false);
   const batalkan = async () => {
@@ -42,10 +48,16 @@ export function DetailLiga({ t, oleh, onTutup, kembalikan }: DetailProps) {
       footer={
         <>
           <button onClick={onTutup} className={BTN_GHOST}>Tutup</button>
-          {t.status !== "Selesai" && (
-            <button onClick={() => void batalkan()} disabled={sibuk} className={BTN_GHOST}>
-              {sibuk ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />} {t.status === "Menunggu" ? "Keluarkan dari LIGA" : "Kembalikan"}
-            </button>
+          {bisaUbah && (
+            <>
+              <button onClick={() => void batalkan()} disabled={sibuk} className={BTN_GHOST}>
+                {sibuk ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />} {t.status === "Menunggu" ? "Keluarkan dari LIGA" : "Kembalikan"}
+              </button>
+              <button onClick={onTugaskan} disabled={sibuk || t.material === null} className={BTN_PRIMARY}
+                title={t.material === null ? "Isi material dulu (boleh Nihil)." : undefined}>
+                <Send size={14} /> {t.tujuan ? "Pindah regu" : "Tugaskan ke regu"}
+              </button>
+            </>
           )}
         </>
       }
@@ -72,6 +84,25 @@ export function DetailLiga({ t, oleh, onTutup, kembalikan }: DetailProps) {
             </div>
           )}
         </div>
+      </div>
+      <div className="rounded-xl border border-line px-3 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className={EYEBROW}>Material</p>
+          {bisaUbah && (
+            <button onClick={onIsiMaterial} className="inline-flex items-center gap-1 text-xs font-semibold text-navy-600 hover:text-navy-500">
+              <Package size={13} /> {t.material === null ? "Isi material" : "Ubah material / nama pekerjaan"}
+            </button>
+          )}
+        </div>
+        {t.material === null ? (
+          <p className="mt-1 text-sm text-amber-700">Belum diisi — wajib diisi (boleh Nihil) sebelum ditugaskan dan dicetak WO-nya.</p>
+        ) : t.material.length === 0 ? (
+          <p className="mt-1 text-sm text-ink-soft">Nihil</p>
+        ) : (
+          <ul className="mt-1 text-sm text-ink">
+            {t.material.map((m, i) => <li key={i}>{m.nama} <span className="text-ink-soft">{m.jumlah}{m.satuan ? ` ${m.satuan}` : ""}</span></li>)}
+          </ul>
+        )}
       </div>
       {t.status === "Selesai" && t.hasilFoto.length > 0 && (
         <div>

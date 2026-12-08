@@ -2,7 +2,7 @@ import { rencanaUbin, type JenisUbin, type Ruang } from "./kertas";
 
 /** Bahan gambar survey yang hanya bisa diambil di peramban: latar peta, logo, unduhan. */
 
-const keDataUrl = (b: Blob) =>
+export const keDataUrl = (b: Blob) =>
   new Promise<string>((ok, gagal) => {
     const r = new FileReader();
     r.onload = () => ok(String(r.result));

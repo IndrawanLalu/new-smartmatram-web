@@ -9,15 +9,19 @@ import { unduhBerkas } from "@/lib/gambarSurvey/latar";
 /**
  * Pratinjau gambar survey PDF sebelum diunduh (permintaan user 22 Okt):
  * PDF dibuat sekali, ditampilkan di bingkai, lalu berkas yang SAMA diunduh.
+ * Dipakai juga WO LIGA (`jenis`).
  */
 
 interface Props {
   judul: string;
   buat: () => Promise<Blob>;
   onTutup: () => void;
+  /** Nama dokumen di judul & nama berkas; bawaan "gambar survey". */
+  jenis?: string;
 }
 
-export default function PratinjauGambarSurvey({ judul, buat, onTutup }: Props) {
+export default function PratinjauGambarSurvey({ judul, buat, onTutup, jenis = "gambar survey" }: Props) {
+  const Jenis = jenis[0].toUpperCase() + jenis.slice(1);
   const [pdf, setPdf] = useState<{ blob: Blob; url: string } | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
 
@@ -41,7 +45,7 @@ export default function PratinjauGambarSurvey({ judul, buat, onTutup }: Props) {
 
   return (
     <ModalShell
-      title="Pratinjau gambar survey"
+      title={`Pratinjau ${jenis}`}
       subtitle={judul}
       maxWidth="max-w-6xl"
       onClose={onTutup}
@@ -50,7 +54,7 @@ export default function PratinjauGambarSurvey({ judul, buat, onTutup }: Props) {
           <button onClick={onTutup} className={BTN_GHOST}>Tutup</button>
           <button
             disabled={!pdf}
-            onClick={() => pdf && unduhBerkas(pdf.blob, `Gambar survey ${judul}.pdf`)}
+            onClick={() => pdf && unduhBerkas(pdf.blob, `${Jenis} ${judul}.pdf`)}
             className={BTN_PRIMARY}
           >
             <Download size={15} /> Unduh PDF
@@ -62,10 +66,10 @@ export default function PratinjauGambarSurvey({ judul, buat, onTutup }: Props) {
         {galat ? (
           <p className="text-sm text-red-600">{galat}</p>
         ) : pdf ? (
-          <iframe src={pdf.url} title="Pratinjau gambar survey" className="w-full h-[72vh] rounded-lg border border-line" />
+          <iframe src={pdf.url} title={`Pratinjau ${jenis}`} className="w-full h-[72vh] rounded-lg border border-line" />
         ) : (
           <p className="h-[72vh] grid place-items-center text-sm text-ink-soft">
-            <span className="flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> Menyusun gambar survey…</span>
+            <span className="flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> Menyusun {jenis}…</span>
           </p>
         )}
       </div>
