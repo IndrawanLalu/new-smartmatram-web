@@ -63,7 +63,8 @@ export function DetailLiga({ t, oleh, onTutup, kembalikan }: DetailProps) {
           <div><p className={EYEBROW}>Ditemukan</p><p className="text-ink">{tglAman(t.ditemukanPada)}</p></div>
           <div><p className={EYEBROW}>Paket gerebek</p><p className="text-ink">{t.paket ?? "—"}</p></div>
           <div><p className={EYEBROW}>Catatan</p><p className="text-ink">{t.catatan ?? "—"}</p></div>
-          <div className="col-span-2"><p className={EYEBROW}>Regu LIGA</p><p className="text-ink">{t.tujuan ?? "Belum ditugaskan"}</p></div>
+          <div className="col-span-2"><p className={EYEBROW}>Regu LIGA</p><p className="text-ink">{t.tujuan ?? "Belum ditugaskan"}</p>
+            {t.diambilDari && <p className="text-xs text-ink-muted mt-0.5">Diambil dari {t.diambilDari} via HP · {tglAman(t.diambilPada)}</p>}</div>
           {t.dikerjakanOleh && (
             <div className="col-span-2">
               <p className={EYEBROW}>{tidakBisa(t) ? "Tidak bisa dikerjakan" : "Hasil regu"} · {t.dikerjakanOleh} · {tglAman(t.dikerjakanPada)}</p>

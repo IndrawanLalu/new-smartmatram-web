@@ -38,6 +38,9 @@ export interface TemuanLiga {
   hasilFoto: string[];
   hasilCatatan: string | null;
   dikerjakanOleh: string | null;
+  /** Diambil regu lain dari HP (liga-ambil.sql): pemegang sebelumnya + kapan. */
+  diambilDari: string | null;
+  diambilPada: string | null;
   dikerjakanPada: string | null;
 }
 
@@ -71,6 +74,8 @@ const peta = (r: Record<string, unknown>): TemuanLiga => ({
   hasilFoto: (r.liga_foto as string[] | null) ?? [],
   hasilCatatan: (r.liga_hasil_catatan as string | null) ?? null,
   dikerjakanOleh: (r.liga_dikerjakan_oleh as string | null) ?? null,
+  diambilDari: (r.liga_diambil_dari as string | null) ?? null,
+  diambilPada: (r.liga_diambil_at as string | null) ?? null,
   dikerjakanPada: (r.liga_dikerjakan_at as string | null) ?? null,
 });
 
