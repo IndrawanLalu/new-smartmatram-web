@@ -114,7 +114,22 @@ export interface TimelinePenyeimbangan {
   pengukuran_id: string | null;
 }
 
-export type TimelineEvent = TimelinePengukuran | TimelinePenyeimbangan;
+/** Pemeliharaan Gardu (HARGARDU) — 8 Des 2026; rinciannya di /admin/hargardu. */
+export interface TimelinePemeliharaan {
+  id: string;
+  type: "pemeliharaan";
+  date: string;
+  status: string;
+  sumber: string | null;
+  regu_1: string | null;
+  regu_2: string | null;
+  petugas_nama: string | null;
+  item_tidak_normal: number;
+  jumlah_foto: number;
+  catatan_perbaikan: string | null;
+}
+
+export type TimelineEvent = TimelinePengukuran | TimelinePenyeimbangan | TimelinePemeliharaan;
 
 const PAGE_SIZE = 20;
 
@@ -399,7 +414,7 @@ export function useGarduStatus(
 }
 
 // ── Hook: useGarduTimeline ────────────────────────────────────────────────────
-// Fetch semua event (pengukuran + penyeimbangan) untuk satu gardu
+// Fetch semua event (pengukuran + penyeimbangan + pemeliharaan) untuk satu gardu
 
 export function useGarduTimeline(noGardu: string | null) {
   const [events, setEvents] = useState<TimelineEvent[]>([]);
@@ -411,7 +426,7 @@ export function useGarduTimeline(noGardu: string | null) {
     setLoading(true);
 
     async function load() {
-      const [pgRes, psRes] = await Promise.all([
+      const [pgRes, psRes, pmRes] = await Promise.all([
         supabaseBrowser
           .from("pengukuran_gardu")
           .select("id,tanggal_pengukuran,kva_trafo,persen_beban,beban_kva,suhu_trafo,total_arus_r,total_arus_s,total_arus_t,total_arus_n,total_teg_rn,total_teg_sn,total_teg_tn,perjurusan,petugas_nama,jenis_pemeliharaan,wo_sent_at")
@@ -428,6 +443,13 @@ export function useGarduTimeline(noGardu: string | null) {
           .select("id,tgl_penyeimbangan,beban_pct_before,beban_pct_after,arus_r_before,arus_s_before,arus_t_before,arus_r_after,arus_s_after,arus_t_after,jenis_pemeliharaan,petugas_penyeimbang,catatan,pengukuran_id")
           .eq("no_gardu", noGardu)
           .order("tgl_penyeimbangan", { ascending: false }),
+
+        supabaseBrowser
+          .from("pemeliharaan_gardu_ringkas")
+          .select("id,status,sumber,tgl_acuan,regu_1,regu_2,petugas_nama,item_tidak_normal,jumlah_foto,catatan_perbaikan")
+          // Tanpa membedakan huruf besar-kecil; % dan _ di kode diperlakukan harfiah.
+          .ilike("gardu_kode", (noGardu ?? "").replace(/[%_\\]/g, "\\$&"))
+          .order("tgl_acuan", { ascending: false }),
       ]);
 
       if (cancelled) return;
@@ -444,7 +466,15 @@ export function useGarduTimeline(noGardu: string | null) {
         date: r.tgl_penyeimbangan,
       }));
 
-      const merged: TimelineEvent[] = [...pg, ...ps].sort(
+      const pm: TimelinePemeliharaan[] = (pmRes.data ?? []).map((r) => ({
+        ...r,
+        type: "pemeliharaan" as const,
+        date: String(r.tgl_acuan ?? "").slice(0, 10),
+        item_tidak_normal: Number(r.item_tidak_normal ?? 0),
+        jumlah_foto: Number(r.jumlah_foto ?? 0),
+      }));
+
+      const merged: TimelineEvent[] = [...pg, ...ps, ...pm].sort(
         (a, b) => b.date.localeCompare(a.date)
       );
       setEvents(merged);

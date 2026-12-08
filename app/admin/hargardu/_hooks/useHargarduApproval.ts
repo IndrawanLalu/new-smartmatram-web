@@ -46,11 +46,13 @@ const BLN_WO = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "
 export async function tempelWo(rows: PemeliharaanMenunggu[]): Promise<PemeliharaanMenunggu[]> {
   const ids = rows.map((r) => r.id);
   const peta = new Map<string, { bulan: number; tahun: number; tgl_wo: string }>();
-  for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await supabaseBrowser
-      .from("wo_hargardu_realisasi")
-      .select("pemeliharaan_id,bulan,tahun,tgl_wo")
-      .in("pemeliharaan_id", ids.slice(i, i + 100));
+  const potong: string[][] = [];
+  for (let i = 0; i < ids.length; i += 100) potong.push(ids.slice(i, i + 100));
+  // Serentak, bukan berurutan (8 Des 2026): ribuan baris = puluhan permintaan.
+  const hasil = await Promise.all(
+    potong.map((p) => supabaseBrowser.from("wo_hargardu_realisasi").select("pemeliharaan_id,bulan,tahun,tgl_wo").in("pemeliharaan_id", p)),
+  );
+  for (const { data, error } of hasil) {
     // View belum terpasang (SQL WO belum dijalankan) tidak boleh menggagalkan
     // daftar pemeliharaan — kolom WO saja yang tetap "-".
     if (error) return rows;
@@ -216,6 +218,8 @@ const akhirBulan = (t: number, b: number) => new Date(t, b, 0).getDate();
  * yang dipertahankan: yang dicari orang saat mengetik kode gardu adalah "gardu
  * ini pernah dipelihara kapan saja".
  */
+export const BATAS_CARI = 300;
+
 export function useHargarduApproval(user: CurrentUser) {
   const bolehSemua = canSeeAllUnits(user.role);
   const sekarang = new Date();
@@ -231,6 +235,8 @@ export function useHargarduApproval(user: CurrentUser) {
   const [cari, gantiCari] = useState("");
   const [status, setStatus] = useState<SaringStatus>("SEMUA");
   const [nonce, setNonce] = useState(0);
+  /** Pencarian memotong di BATAS_CARI baris terbaru. */
+  const [terpotong, setTerpotong] = useState(false);
 
   const daftarUlp = useMemo(() => (bolehSemua ? ["SEMUA", ...UNIT] : [user.unit ?? ""]), [bolehSemua, user.unit]);
   const daftarTahun = useMemo(() => [tahunIni, tahunIni - 1, tahunIni - 2], [tahunIni]);
@@ -239,7 +245,9 @@ export function useHargarduApproval(user: CurrentUser) {
   const setUlp = (u: string) => { mulai(); gantiUlp(u); };
   const setBulan = (b: number) => { mulai(); gantiBulan(b); };
   const setTahun = (t: number) => { mulai(); gantiTahun(t); };
-  const setCari = (c: string) => { mulai(); gantiCari(c); };
+  // Hanya bila kata yang DIPAKAI berubah: spasi tambahan tidak menjalankan
+  // kueri baru, jadi "memuat" tidak boleh dinyalakan (dulu macet berputar).
+  const setCari = (c: string) => { if (c.trim() !== cari.trim()) mulai(); gantiCari(c); };
   const muat = () => { mulai(); setNonce((n) => n + 1); };
 
   const kataCari = cari.trim();
@@ -248,16 +256,24 @@ export function useHargarduApproval(user: CurrentUser) {
     const saringUlp = <T extends { eq: (k: string, v: string) => T }>(x: T) => (ulp !== "SEMUA" ? x.eq("ulp", ulp) : x);
 
     if (kataCari) {
-      const q = () =>
-        saringUlp(
-          supabaseBrowser
-            .from("pemeliharaan_gardu_ringkas")
-            .select("*")
-            .or(`gardu_kode.ilike.%${kataCari}%,gardu_nama.ilike.%${kataCari}%`)
-            .order("id"),
-        );
-      return tempelWo(await fetchAllRows<PemeliharaanMenunggu>(q));
+      // Satu permintaan, terbaru dulu, paling banyak BATAS_CARI — kata pendek
+      // ("AM") dulu menarik ribuan baris berhalaman dan tampak macet.
+      const aman = kataCari.replace(/[,()*%]/g, " ").trim();
+      const { data, error } = await saringUlp(
+        supabaseBrowser
+          .from("pemeliharaan_gardu_ringkas")
+          .select("*")
+          .or(`gardu_kode.ilike.*${aman}*,gardu_nama.ilike.*${aman}*`)
+          .order("tgl_acuan", { ascending: false })
+          .order("id")
+          .limit(BATAS_CARI),
+      );
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as unknown as PemeliharaanMenunggu[];
+      setTerpotong(rows.length >= BATAS_CARI);
+      return tempelWo(rows);
     }
+    setTerpotong(false);
 
     const awal = bulan === 0 ? `${tahun}-01-01` : `${tahun}-${dua(bulan)}-01`;
     const akhir = bulan === 0 ? `${tahun}-12-31` : `${tahun}-${dua(bulan)}-${dua(akhirBulan(tahun, bulan))}`;
@@ -378,7 +394,7 @@ export function useHargarduApproval(user: CurrentUser) {
 
   return {
     semua, baris, hitung, jumlahUsulan, loading, galat, memproses,
-    ulp, setUlp, daftarUlp, bulan, setBulan, tahun, setTahun, daftarTahun, cari, setCari, status, setStatus,
+    ulp, setUlp, daftarUlp, bulan, setBulan, tahun, setTahun, daftarTahun, cari, setCari, status, setStatus, terpotong,
     muat, putuskan, batalkan, putuskanUsulan,
   };
 }

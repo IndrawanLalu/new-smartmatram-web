@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Download, LayoutDashboard, ListChecks, Loader2, SlidersHorizontal, TriangleAlert, Wrench } from "lucide-react";
 import { useCurrentUser } from "@/app/admin/_context/UserContext";
 import { CHIP, CHIP_ON } from "@/app/admin/_ui";
-import { useHargarduApproval, STATUS_HARGARDU } from "./_hooks/useHargarduApproval";
+import { useHargarduApproval, STATUS_HARGARDU, BATAS_CARI } from "./_hooks/useHargarduApproval";
 import TabelHargardu from "./_components/TabelHargardu";
 import DetailPemeliharaanModal from "./_components/DetailPemeliharaanModal";
 import DashboardHargardu from "./_components/DashboardHargardu";
@@ -54,6 +54,17 @@ export default function HargarduPage() {
   const [idDetail, setIdDetail] = useState<string | null>(null);
   const [mengunduh, setMengunduh] = useState(false);
   const o = useHargarduApproval(user);
+
+  // Tautan dari riwayat Master Gardu: ?gardu=KODE&detail=ID → cari gardu itu
+  // (seluruh riwayat) lalu buka rinciannya begitu barisnya termuat.
+  const { setCari } = o;
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const g = q.get("gardu"), d = q.get("detail");
+    if (g) setCari(g);
+    if (d) setIdDetail(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sekali saat halaman dibuka
+  }, []);
 
   const up3 = user.role === "UP3";
   const tabs = useMemo(() => TABS.filter((t) => !t.hanyaUp3 || up3), [up3]);
@@ -141,7 +152,9 @@ export default function HargarduPage() {
           </div>
           <CatatanInfo>
             {mencari
-              ? "Pencarian gardu menelusuri seluruh riwayat, tidak dibatasi periode."
+              ? o.terpotong
+                ? `Menampilkan ${BATAS_CARI} pemeliharaan terbaru yang cocok — ketik kode gardu lebih lengkap untuk mempersempit.`
+                : "Pencarian gardu menelusuri seluruh riwayat, tidak dibatasi periode."
               : "Pemeliharaan yang masih berjalan selalu tampil. Periode menyaring yang sudah disetujui atau dibatalkan."}
           </CatatanInfo>
 

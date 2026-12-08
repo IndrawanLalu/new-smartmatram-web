@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Zap, Wrench, AlertTriangle, CheckCircle2, FileText, History } from "lucide-react";
+import Link from "next/link";
+import { X, Zap, Wrench, AlertTriangle, CheckCircle2, FileText, History, ClipboardCheck, ExternalLink } from "lucide-react";
 import { CHIP, CHIP_OFF, CHIP_ON } from "@/app/admin/_ui";
 import { useGarduTimeline, type GarduMasterState, type TimelineEvent } from "@/app/admin/_hooks/useGarduStatus";
 import DataGarduPanel from "./DataGarduPanel";
@@ -258,6 +259,50 @@ function PenyeimbanganCard({ ev }: { ev: Extract<TimelineEvent, { type: "penyeim
   );
 }
 
+function PemeliharaanCard({ ev, kode }: { ev: Extract<TimelineEvent, { type: "pemeliharaan" }>; kode: string }) {
+  const regu = [ev.regu_1, ev.regu_2].filter(Boolean).join(" & ") || ev.petugas_nama;
+  return (
+    <div className="relative pl-8">
+      <div className="absolute left-0 top-3 w-6 h-6 rounded-full bg-emerald-50 border-2 border-emerald-500 flex items-center justify-center">
+        <ClipboardCheck size={11} className="text-emerald-700" />
+      </div>
+      <div className="bg-white rounded-xl border border-line p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium">
+              Pemeliharaan Gardu
+            </span>
+            <span className="text-sm font-semibold text-ink">{ev.date ? fmtDate(ev.date) : "—"}</span>
+            <span className="text-xs text-ink-soft">{ev.status}</span>
+          </div>
+          <Link
+            href={`/admin/hargardu?gardu=${encodeURIComponent(kode)}&detail=${ev.id}`}
+            target="_blank"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-navy-600 hover:text-navy-500"
+          >
+            Buka rincian pemeliharaan <ExternalLink size={12} />
+          </Link>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+          <DataItem label="Regu" value={regu ?? "—"} />
+          <DataItem
+            label="Item tidak normal"
+            value={ev.item_tidak_normal}
+            cls={ev.item_tidak_normal > 0 ? "text-red-600 font-bold" : "text-green-700 font-semibold"}
+          />
+          <DataItem label="Foto" value={ev.jumlah_foto} />
+          {ev.sumber && <DataItem label="Sumber" value={ev.sumber} />}
+        </div>
+        {ev.catatan_perbaikan && (
+          <div className="mt-3 bg-surface rounded-lg px-3 py-2 text-xs text-ink-soft">
+            <span className="text-ink-muted mr-1">Catatan:</span>{ev.catatan_perbaikan}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── Main Modal ────────────────────────────────────────────────────────────────
 
 export default function GarduTimelineModal({ gardu, onClose, settings }: Props) {
@@ -368,6 +413,8 @@ export default function GarduTimelineModal({ gardu, onClose, settings }: Props) 
               {events.map((ev) =>
                 ev.type === "pengukuran" ? (
                   <PengukuranCard key={`pg-${ev.id}`} ev={ev} settings={settings} />
+                ) : ev.type === "pemeliharaan" ? (
+                  <PemeliharaanCard key={`pm-${ev.id}`} ev={ev} kode={gardu.kode} />
                 ) : (
                   <PenyeimbanganCard key={`ps-${ev.id}`} ev={ev} />
                 )
@@ -387,6 +434,10 @@ export default function GarduTimelineModal({ gardu, onClose, settings }: Props) 
           <span className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded-full border-2 border-blue-200 bg-blue-50" />
             Penyeimbangan ({events.filter(e => e.type === "penyeimbangan").length})
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-3 h-3 rounded-full border-2 border-emerald-500 bg-emerald-50" />
+            Pemeliharaan ({events.filter(e => e.type === "pemeliharaan").length})
           </span>
           <span className="ml-auto">{events.length} event total</span>
         </div>
