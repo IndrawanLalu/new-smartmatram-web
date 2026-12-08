@@ -9,11 +9,14 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
 import { fetchAllRows } from "@/lib/supabasePaginate";
 import { PRIORITAS_TUGAS, type IsianTugas } from "../_hooks/useTugasHarjar";
 import type { JenisJaringan } from "../_hooks/usePemeliharaanJaringan";
+import { PilihFoto } from "./InputPekerjaanModal";
+import PilihTiangTugas, { bacaTitik } from "./PilihTiangTugas";
 
 /**
  * "Buat Tugas" — perintah kerja Pemeliharaan Jaringan dari web untuk regu
  * HARJAR, di luar temuan inspeksi. Muncul di tab WO HP regu ULP penyulang itu.
  * Bukti pekerjaannya (foto sebelum-sesudah + titik) tetap diisi regu dari HP.
+ * Foto temuan/lokasi + tiang terdekat penyulang itu: tidak wajib (8 Des 2026).
  */
 
 const ID_FORM = "form-buat-tugas-harjar";
@@ -42,7 +45,10 @@ export default function BuatTugasModal({ ulp, onTutup, onBuat }: Props) {
   const [penyulang, setPenyulang] = useState<{ penyulang: string; ulp: string }[]>([]);
   const [v, setV] = useState<Omit<IsianTugas, "jenis"> & { jenis: JenisJaringan | "" }>({
     jenis: "", penyulang: "", uraian: "", lokasi: "", koordinat: "", prioritas: "Normal", catatan: "",
+    fotoTemuan: null, fotoLokasi: null, tiangId: null, gardu: null,
   });
+  const titik = bacaTitik(v.koordinat);
+  const kunciTiang = v.tiangId ? `t|${v.tiangId}` : v.gardu ? `g|${v.gardu}` : "";
   const [sibuk, setSibuk] = useState(false);
   const ubah = (p: Partial<typeof v>) => setV((x) => ({ ...x, ...p }));
 
@@ -55,7 +61,8 @@ export default function BuatTugasModal({ ulp, onTutup, onBuat }: Props) {
     return () => { hidup = false; };
   }, [ulp]);
 
-  const siap = v.jenis !== "" && v.penyulang !== "" && v.uraian.trim() !== "" && v.lokasi.trim() !== "";
+  const siap = v.jenis !== "" && v.penyulang !== "" && v.uraian.trim() !== "" && v.lokasi.trim() !== ""
+    && (v.koordinat.trim() === "" || !!titik);
 
   const kirim = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,7 +106,7 @@ export default function BuatTugasModal({ ulp, onTutup, onBuat }: Props) {
             </div>
           </div>
           <Isian label="Penyulang" wajib>
-            <select value={v.penyulang} onChange={(e) => ubah({ penyulang: e.target.value })} className={FIELD}>
+            <select value={v.penyulang} onChange={(e) => ubah({ penyulang: e.target.value, tiangId: null, gardu: null })} className={FIELD}>
               <option value="">{penyulang.length ? "Pilih penyulang" : "Memuat…"}</option>
               {penyulang.map((p) => (
                 <option key={`${p.penyulang}|${p.ulp}`} value={p.penyulang}>
@@ -122,9 +129,26 @@ export default function BuatTugasModal({ ulp, onTutup, onBuat }: Props) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Isian label="Titik (tidak wajib)">
-            <input value={v.koordinat} onChange={(e) => ubah({ koordinat: e.target.value })} className={FIELD}
+            <input value={v.koordinat} onChange={(e) => ubah({ koordinat: e.target.value, tiangId: null, gardu: null })}
+              className={`${FIELD} ${v.koordinat.trim() && !titik ? "border-red-400" : ""}`}
               placeholder="Tempel dari Google Maps, mis. -8.5833, 116.1167" />
+            {v.koordinat.trim() && !titik && <span className="text-[11px] text-red-600">Bentuknya: lintang, bujur — mis. -8.5833, 116.1167</span>}
           </Isian>
+          <PilihTiangTugas
+            lat={titik?.lat ?? null}
+            lng={titik?.lng ?? null}
+            penyulang={v.penyulang}
+            kunci={kunciTiang}
+            onPilih={(p) => ubah({
+              tiangId: p?.tiangId ?? null,
+              gardu: p?.gardu ?? null,
+              // Lokasi masih kosong → diisi tiang/gardu pilihan (tetap bisa diubah).
+              ...(p && !v.lokasi.trim() ? { lokasi: p.label } : {}),
+            })}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Isian label="Prioritas">
             <select value={v.prioritas} onChange={(e) => ubah({ prioritas: e.target.value })} className={FIELD}>
               {PRIORITAS_TUGAS.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -136,6 +160,11 @@ export default function BuatTugasModal({ ulp, onTutup, onBuat }: Props) {
           <textarea value={v.catatan} onChange={(e) => ubah({ catatan: e.target.value })} rows={3}
             className={`${FIELD} h-auto py-2`} placeholder="Keterangan tambahan, kontak warga, material yang perlu dibawa" />
         </Isian>
+
+        <div className="flex flex-wrap gap-3">
+          <PilihFoto label="Foto temuan" onFile={(f) => ubah({ fotoTemuan: f })} />
+          <PilihFoto label="Foto lokasi" onFile={(f) => ubah({ fotoLokasi: f })} />
+        </div>
       </form>
     </ModalShell>
   );

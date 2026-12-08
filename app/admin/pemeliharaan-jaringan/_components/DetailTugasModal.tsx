@@ -73,6 +73,12 @@ export default function DetailTugasModal({ t, oleh, onTutup, onBatalkan }: Props
               <img src={t.foto} alt="Foto temuan" className="w-24 h-24 object-cover rounded-lg border border-line" />
             </a>
           )}
+          {t.fotoLokasi && (
+            <a href={t.fotoLokasi} target="_blank" rel="noreferrer" title="Foto lokasi" className="shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element -- foto Supabase Storage */}
+              <img src={t.fotoLokasi} alt="Foto lokasi" className="w-24 h-24 object-cover rounded-lg border border-line" />
+            </a>
+          )}
           <div className="flex flex-col gap-1">
             <p className="text-base font-semibold text-ink">{t.uraian}</p>
             {t.catatan && <p className="text-sm text-ink-soft">{t.catatan}</p>}

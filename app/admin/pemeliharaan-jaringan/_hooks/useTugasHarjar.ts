@@ -5,6 +5,7 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
 import { fetchAllRows } from "@/lib/supabasePaginate";
 import type { JenisJaringan } from "./usePemeliharaanJaringan";
 import { hariIniWita } from "@/app/admin/_components/KepalaUrut";
+import { perkecilFoto } from "@/lib/gambarSurvey/latar";
 
 /**
  * Tab "Tugas" — semua tugas regu HARJAR: yang lahir dari temuan inspeksi dan
@@ -51,6 +52,8 @@ export interface TugasHarjar {
   pembuat: string | null;
   tim: string | null;
   foto: string | null;
+  /** Foto lokasi dari Buat Tugas (harjar-tugas-foto-tiang.sql bagian 4). */
+  fotoLokasi: string | null;
   dibatalkanAlasan: string | null;
   dibatalkanOleh: string | null;
   dibatalkanAt: string | null;
@@ -69,6 +72,12 @@ export interface IsianTugas {
   koordinat: string;
   prioritas: string;
   catatan: string;
+  /** Tidak wajib (8 Des 2026). */
+  fotoTemuan: File | null;
+  fotoLokasi: File | null;
+  /** Tiang JTM / gardu terdekat penyulang ini (PilihTiangTugas). */
+  tiangId: string | null;
+  gardu: string | null;
 }
 
 const teks = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
@@ -93,6 +102,7 @@ const petaTugas = (r: Record<string, unknown>): TugasHarjar => {
     pembuat: teks(r.nama_inspektor),
     tim: teks(r.team_name),
     foto: teks(r.foto_sebelum_url),
+    fotoLokasi: teks(r.foto_lokasi_url),
     dibatalkanAlasan: teks(r.dibatalkan_alasan),
     dibatalkanOleh: teks(r.dibatalkan_oleh),
     dibatalkanAt: teks(r.dibatalkan_at),
@@ -181,8 +191,20 @@ export function useTugasHarjar(ulp: string, tahun: number, bulan: number) {
     return data ? petaTugas(data) : null;
   };
 
+  /** Foto (bila ada) diunggah dulu, lalu satu RPC (teknisaplikasi). */
   const buat = async (v: IsianTugas, oleh: string) => {
-    const { data, error } = await supabaseBrowser.rpc("buat_tugas_harjar", {
+    const kunci = crypto.randomUUID();
+    const unggah = async (f: File | null, nama: string) => {
+      if (!f) return null;
+      const jalur = `harjar/tugas/${kunci}/${Date.now()}-${nama}.jpg`;
+      const { error } = await supabaseBrowser.storage
+        .from("inspections")
+        .upload(jalur, await perkecilFoto(f, 1024, 0.6), { contentType: "image/jpeg" });
+      if (error) throw new Error(`Foto ${nama} gagal diunggah: ${error.message}`);
+      return supabaseBrowser.storage.from("inspections").getPublicUrl(jalur).data.publicUrl;
+    };
+    const [fotoTemuan, fotoLokasi] = await Promise.all([unggah(v.fotoTemuan, "temuan"), unggah(v.fotoLokasi, "lokasi")]);
+    const { data, error } = await supabaseBrowser.rpc("buat_tugas_harjar_web", {
       p_jenis: v.jenis,
       p_penyulang: v.penyulang,
       p_uraian: v.uraian,
@@ -191,8 +213,12 @@ export function useTugasHarjar(ulp: string, tahun: number, bulan: number) {
       p_prioritas: v.prioritas,
       p_catatan: v.catatan || null,
       p_nama: oleh,
+      p_foto_temuan: fotoTemuan,
+      p_foto_lokasi: fotoLokasi,
+      p_tiang_id: v.tiangId,
+      p_gardu: v.gardu,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(/buat_tugas_harjar_web/.test(error.message) ? "Jalankan scripts/harjar-tugas-foto-tiang.sql di Supabase dulu." : error.message);
     const baru = await ambilSatu(String(data));
     if (baru) setSemua((p) => [baru, ...p]);
   };
