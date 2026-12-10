@@ -87,7 +87,7 @@ export default function RekapData({ user }: { user: CurrentUser }) {
           kosong. Klik penyulang untuk melihat section, klik section untuk melihat segmennya.
           {diperbarui && (
             <>
-              {" "}Diperbarui otomatis tiap 5 menit — terakhir pukul{" "}
+              {" "}Diperbarui otomatis tiap 30 menit — terakhir pukul{" "}
               <b>{new Date(diperbarui).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</b>.
             </>
           )}

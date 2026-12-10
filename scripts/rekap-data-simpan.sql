@@ -1,5 +1,6 @@
 -- =============================================================================
--- Rekap Data JTM dari SIMPANAN, disegarkan pg_cron tiap 5 menit (26 Nov 2026).
+-- Rekap Data JTM dari SIMPANAN, disegarkan pg_cron tiap 30 menit (26 Nov 2026;
+-- 10 Des 2026: dari tiap 5 menit → 30 menit, lihat bagian 4).
 -- Jalankan SESUDAH master-penyulang-cepat.sql. Idempoten.
 --
 -- Masalah: rekap_data_jtm menyisir semua tiang hasil inspeksi tiap kali layar
@@ -99,16 +100,20 @@ REVOKE ALL ON FUNCTION public.rekap_data_jtm_simpanan(TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rekap_data_jtm_simpanan(TEXT) TO authenticated;
 
 
--- ── 4. Jadwal tiap 5 menit ──────────────────────────────────────────────────
+-- ── 4. Jadwal tiap 30 menit ─────────────────────────────────────────────────
+-- ⚠ BUKAN tiap 5 menit lagi (10 Des 2026). Satu putaran 85–120 dtk (5 lingkup,
+-- beban terbesar database: 178.000 dtk di pg_stat_statements) → tiap 5 menit
+-- database sibuk ±2 menit, dan kirim_tiang_jtm dari HP (biasanya 0,2 dtk)
+-- melambat sampai 14,7 dtk → HP "Server tidak menjawab dalam 15 detik".
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'rekap-data-jtm-segarkan';
-SELECT cron.schedule('rekap-data-jtm-segarkan', '*/5 * * * *', $$SELECT public.segarkan_rekap_data_jtm()$$);
+SELECT cron.schedule('rekap-data-jtm-segarkan', '*/30 * * * *', $$SELECT public.segarkan_rekap_data_jtm()$$);
 
 NOTIFY pgrst, 'reload schema';
 
 
 -- ── Sesudahnya (jalankan TERPISAH) ──────────────────────────────────────────
--- 1) Isi pertama sekarang (atau tunggu ≤5 menit). Hasil = jumlah lingkup:
+-- 1) Isi pertama sekarang (atau tunggu ≤30 menit). Hasil = jumlah lingkup:
 --      SELECT public.segarkan_rekap_data_jtm();
 -- 2) Berapa lama tiap lingkup dihitung:
 --      SELECT * FROM rekap_data_jtm_simpan_waktu ORDER BY lingkup;
