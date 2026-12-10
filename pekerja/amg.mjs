@@ -20,6 +20,9 @@ const originOf = (base) => base.replace(/\/gardu.*$/, "");
 
 // ── Perhitungan & body (sama dengan /api/kirim-amg) ──────────────────────────
 const toAmgDate = (s) => { const [y, m, d] = String(s).split("-"); return `${d}-${m}-${y}`; };
+// Beban & persen tersimpan apa adanya dari hitungan (AM134: 45.30698502438669);
+// AMG menyimpan teks yang dikirim → bulatkan 2 desimal. 76.1 tetap "76.1".
+const dua = (v) => String(Math.round(Number(v ?? 0) * 100) / 100);
 const calcINominal = (kva) => ((kva * 1000) / (Math.sqrt(3) * 400)).toFixed(2);
 function calcUnbalance(r, s, t) {
   const avg = (r + s + t) / 3;
@@ -75,9 +78,9 @@ function buildBody(row, prefix, ujung = {}) {
     arus_n_sekunder: String(row.total_arus_n ?? 0),
     arus_r_pju: "0", arus_s_pju: "0", arus_t_pju: "0",
     arus_unbalance: calcUnbalance(Number(row.total_arus_r ?? 0), Number(row.total_arus_s ?? 0), Number(row.total_arus_t ?? 0)),
-    beban_total: String(row.beban_kva ?? 0),
-    beban_total_persen: String(row.persen_beban ?? 0),
-    temperatur: String(row.suhu_trafo ?? 0),
+    beban_total: dua(row.beban_kva),
+    beban_total_persen: dua(row.persen_beban),
+    temperatur: dua(row.suhu_trafo),
     keterangan: keteranganUntuk(row),
     submit: "Simpan",
   };
