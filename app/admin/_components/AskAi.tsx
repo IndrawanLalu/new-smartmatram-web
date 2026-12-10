@@ -10,6 +10,7 @@ import {
   PanelLeftOpen,
   PanelRightOpen,
   TriangleAlert,
+  Square,
 } from "lucide-react";
 import TeksAi from "./TeksAi";
 
@@ -78,8 +79,13 @@ export default function AskAi() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
   const [model, setModel] = useState("auto"); // "auto" = failover otomatis antar model
+  // Pertanyaan yang diketik saat jawaban masih berjalan: jawaban lama
+  // dihentikan, pertanyaan ini dikirim begitu `busy` selesai.
+  const [antre, setAntre] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const ctrlRef = useRef<AbortController | null>(null);
+  const dihentikanRef = useRef(false);
 
   // Cek status model saat panel dibuka.
   useEffect(() => {
@@ -105,15 +111,36 @@ export default function AskAi() {
     return () => document.removeEventListener("keydown", handleKey);
   }, [open]);
 
+  useEffect(() => {
+    if (busy || antre === null) return;
+    const t = antre;
+    setAntre(null);
+    void send(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- send dibuat ulang tiap render; cukup dipicu antre/busy
+  }, [busy, antre]);
+
+  function stop() {
+    dihentikanRef.current = true;
+    ctrlRef.current?.abort();
+  }
+
   async function send(textOverride?: string) {
     const text = (textOverride ?? input).trim();
-    if (!text || busy) return;
+    if (!text) return;
+    if (busy) {
+      setInput("");
+      setAntre(text);
+      stop();
+      return;
+    }
     setInput("");
     const next: Msg[] = [...messages, { role: "user", content: text }];
     setMessages([...next, { role: "assistant", content: "" }]);
     setBusy(true);
     // Watchdog: kalau tak ada data > IDLE_MS (stream macet), batalkan agar tombol tak loading selamanya.
     const ctrl = new AbortController();
+    ctrlRef.current = ctrl;
+    dihentikanRef.current = false;
     let idle: ReturnType<typeof setTimeout> | undefined;
     const arm = () => { clearTimeout(idle); idle = setTimeout(() => ctrl.abort(), IDLE_MS); };
     try {
@@ -145,12 +172,24 @@ export default function AskAi() {
       else if (!u.teks.trim()) setMessages((m) => upsertLast(m, "Asisten tidak mengirim jawaban. Coba lagi.", true));
       else setMessages((m) => upsertLast(m, u.galat ? `${u.teks}\n\n⚠ ${u.galat}` : u.teks, false, { sumber: u.sumber }));
     } catch (err) {
+      if (dihentikanRef.current) {
+        // Dihentikan pengguna: teks yang sudah tampil dipertahankan; kalau belum
+        // ada teks, giliran ini ditandai gagal supaya tidak dikirim ke model.
+        setMessages((m) => {
+          const last = m.at(-1);
+          return last?.content.trim()
+            ? upsertLast(m, `${last.content}\n\n_(dihentikan)_`, false, { sumber: last.sumber })
+            : upsertLast(m, "Dihentikan.", true);
+        });
+        return;
+      }
       const msg = (err as Error).name === "AbortError"
         ? "Asisten tidak merespons (timeout). Coba lagi."
         : (err as Error).message;
       setMessages((m) => upsertLast(m, msg, true));
     } finally {
       clearTimeout(idle);
+      ctrlRef.current = null;
       setBusy(false);
     }
   }
@@ -339,19 +378,30 @@ export default function AskAi() {
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={onKey}
                   rows={1}
-                  placeholder="Tulis pertanyaan…"
+                  placeholder={busy ? "Ketik pertanyaan baru — Enter menghentikan jawaban ini" : "Tulis pertanyaan…"}
                   className="max-h-28 flex-1 resize-none rounded-xl border border-line px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-navy-500 focus:outline-none focus:ring-2 focus:ring-navy-500/15"
                 />
-                <button
-                  onClick={() => send()}
-                  disabled={busy || !input.trim()}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-navy-600 text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-                >
-                  {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-                </button>
+                {busy && !input.trim() ? (
+                  <button
+                    onClick={stop}
+                    title="Hentikan jawaban"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-navy-200 bg-white text-navy-600 transition-colors hover:bg-navy-50"
+                  >
+                    <Square size={13} className="fill-current" />
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => send()}
+                    disabled={!input.trim()}
+                    title={busy ? "Hentikan jawaban ini dan kirim pertanyaan baru" : "Kirim"}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-navy-600 text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                  >
+                    <Send size={15} />
+                  </button>
+                )}
               </div>
               <p className="mt-1.5 px-1 text-[10px] text-ink-muted">
-                Enter kirim · Shift+Enter baris baru
+                Enter kirim · Shift+Enter baris baru{busy ? " · ■ hentikan jawaban" : ""}
               </p>
             </div>
           </aside>

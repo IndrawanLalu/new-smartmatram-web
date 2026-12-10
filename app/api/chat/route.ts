@@ -60,6 +60,22 @@ async function penanya(): Promise<{ p: Penanya; sb: Awaited<ReturnType<typeof cr
   };
 }
 
+/**
+ * Riwayat yang dikirim ke model. Konteks qwen3-smart:14b hanya 12k token dan
+ * Ollama memotong dari DEPAN bila penuh — instruksi sistem ikut terbuang, lalu
+ * model mengarang data (uji nyata 10 Des 2026: setelah ±12 tanya-jawab berisi
+ * tabel). Maka: 8 pesan terakhir saja, jawaban lama dipangkas; angka di jawaban
+ * lama cukup sebagai ingatan percakapan, data segar selalu dibaca ulang lewat alat.
+ */
+const MAKS_PESAN = 8;
+const MAKS_JAWABAN_LAMA = 1200;
+function pangkasRiwayat(riwayat: { role: string; content: string }[]) {
+  return riwayat.slice(-MAKS_PESAN).map((m, i, arr) =>
+    m.role === "assistant" && i < arr.length - 1 && m.content.length > MAKS_JAWABAN_LAMA
+      ? { role: m.role, content: `${m.content.slice(0, MAKS_JAWABAN_LAMA)}\n…(dipangkas)` }
+      : { role: m.role, content: m.content.slice(0, 2000) });
+}
+
 export async function GET() {
   const siapa = await penanya();
   if (!siapa) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -89,19 +105,23 @@ export async function POST(req: Request) {
     pertanyaan,
   };
 
-  // Riwayat dibatasi 12 giliran terakhir: konteks model lokal terbatas, dan
-  // giliran lama jarang relevan.
-  const messages: unknown[] = [{ role: "system", content: instruksi(p) }, ...riwayat.slice(-12)];
+  const messages: unknown[] = [{ role: "system", content: instruksi(p) }, ...pangkasRiwayat(riwayat)];
   const enc = new TextEncoder();
   const mulaiMs = Date.now();
+  // Stop dari pengguna (fetch klien dibatalkan) → hentikan juga model & alat.
+  const henti = new AbortController();
+  req.signal.addEventListener("abort", () => henti.abort());
 
   const stream = new ReadableStream<Uint8Array>({
     async start(ctl) {
-      const kirim = (t: string) => ctl.enqueue(enc.encode(t));
-      const h = await jawab(messages, urutan, konteks, kirim, (e) => kirim(peristiwa(e)));
+      const kirim = (t: string) => {
+        if (henti.signal.aborted) return;
+        try { ctl.enqueue(enc.encode(t)); } catch { henti.abort(); }
+      };
+      const h = await jawab(messages, urutan, konteks, kirim, (e) => kirim(peristiwa(e)), henti.signal);
       if (h.galat) kirim(peristiwa({ galat: h.galat }));
       if (h.sumber.length) kirim(peristiwa({ sumber: h.sumber }));
-      ctl.close();
+      try { ctl.close(); } catch { /* klien sudah pergi */ }
 
       // Riwayat (keputusan user 10 Des 2026) — gagal simpan tidak mengganggu jawaban.
       const { error } = await supabaseAdmin.from("tanya_ai_riwayat").insert({
@@ -110,6 +130,7 @@ export async function POST(req: Request) {
       });
       if (error) console.error("[tanya-ai] simpan riwayat:", error.message);
     },
+    cancel() { henti.abort(); },
   });
 
   return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });

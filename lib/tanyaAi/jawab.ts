@@ -61,6 +61,16 @@ function rapikanPeriode(argumen: Record<string, unknown>, pertanyaan: string) {
   if (argumen.hari !== undefined && /\bkemarin\b/i.test(pertanyaan) && Number(argumen.hari) < 2) argumen.hari = 2;
 }
 
+/** Pertanyaan yang jelas meminta data SMART (angka, daftar, kondisi aset). */
+const BUTUH_DATA = /gardu|overload|beban|kva|gangguan|penyulang|kinerja|realisasi|capaian|temuan|\bwo\b|sla|petugas|yantek|juara|rating|risiko|prediksi|berapa|daftar|jumlah|harjar|hargar|pdkb|perabasan|inspeksi|pengukuran/i;
+
+/**
+ * Teguran sekali bila model menjawab dengan angka TANPA memanggil alat. Uji
+ * nyata 10 Des 2026 (qwen3:14b, percakapan panjang): "gardu overload sampai
+ * hari ini" dijawab tabel karangan "G-0102 Gardu Ampenan 1" + tautan Maps kosong.
+ */
+const TEGURAN = "[Pesan sistem] Jawabanmu tadi tidak memakai alat, jadi angka/daftarnya tidak berasal dari SMART dan sudah dibuang. Panggil alat yang sesuai sekarang, lalu jawab HANYA dari hasil alat. Kalau tidak ada alat yang cocok, katakan bahwa data itu belum bisa dibaca Tanya AI. Jangan pernah membuat data contoh.";
+
 export interface CatatanAlat { nama: string; argumen: Record<string, unknown>; ms: number; galat?: string }
 
 export interface HasilJawab {
@@ -78,8 +88,10 @@ export async function jawab(
   konteks: KonteksAlat,
   kirim: (teks: string) => void,
   kirimPeristiwa: (p: Peristiwa) => void,
+  batal?: AbortSignal,
 ): Promise<HasilJawab> {
   const catatan: CatatanAlat[] = [];
+  let sudahDitegur = false;
   let jawaban = "";
   let model = urutanModel[0];
   let galat: string | null = null;
@@ -87,13 +99,22 @@ export async function jawab(
   try {
     for (let putaran = 0; putaran <= MAKS_PUTARAN; putaran++) {
       // Putaran terakhir tanpa alat: model harus menjawab dengan data yang sudah ada.
-      const m = await mulai([model, ...urutanModel.filter((x) => x !== model)], messages, putaran < MAKS_PUTARAN ? SKEMA_ALAT : null);
+      const m = await mulai([model, ...urutanModel.filter((x) => x !== model)], messages, putaran < MAKS_PUTARAN ? SKEMA_ALAT : null, batal);
       if ("galat" in m) throw new Error(`Asisten tidak bisa dihubungi (${m.galat}).`);
       model = m.model;
       const hasil = await baca(m.res, (t) => { jawaban += t; kirim(t); });
       if (!hasil.alat.length) {
         const bocor = putaran < MAKS_PUTARAN ? alatDariTeks(hasil.teks, konteks.pertanyaan) : null;
-        if (!bocor) break;
+        if (!bocor) {
+          const mengarang = !catatan.length && /\d/.test(hasil.teks)
+            && (BUTUH_DATA.test(konteks.pertanyaan) || /\|.*\d/.test(hasil.teks));
+          if (!mengarang || sudahDitegur || putaran >= MAKS_PUTARAN) break;
+          sudahDitegur = true;
+          jawaban = "";
+          kirimPeristiwa({ ulang: true, status: "Memeriksa ulang ke data SMART…" });
+          messages.push({ role: "user", content: TEGURAN });
+          continue;
+        }
         // Teks panggilan alat sudah terlanjur tampil: minta klien membuangnya.
         jawaban = "";
         kirimPeristiwa({ ulang: true });
@@ -151,7 +172,7 @@ export async function jawab(
     }
     if (!jawaban.trim()) throw new Error("Asisten tidak mengirim jawaban.");
   } catch (e) {
-    galat = (e as Error).message;
+    galat = batal?.aborted ? "dihentikan pengguna" : (e as Error).message;
   }
 
   const sumber = [...new Set(

@@ -38,17 +38,20 @@ export interface PanggilanAlat { id: string; nama: string; argumen: string }
  * menjawab (timeout / 429 / 5xx / model tak ada → model berikutnya).
  */
 export async function mulai(
-  models: string[], messages: unknown[], tools: unknown[] | null,
+  models: string[], messages: unknown[], tools: unknown[] | null, batal?: AbortSignal,
 ): Promise<{ res: Response; model: string } | { galat: string }> {
   let terakhir = "";
   for (const model of models) {
+    if (batal?.aborted) return { galat: "dihentikan pengguna" };
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
     try {
       const res = await fetch(`${BASE}/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_KEY}` },
-        signal: ac.signal,
+        // `batal` (pengguna menekan Stop) ikut memutus stream yang sedang dibaca,
+        // supaya GPU homelab berhenti menulis jawaban yang tak lagi ditunggu.
+        signal: batal ? AbortSignal.any([ac.signal, batal]) : ac.signal,
         body: JSON.stringify({
           model,
           messages,

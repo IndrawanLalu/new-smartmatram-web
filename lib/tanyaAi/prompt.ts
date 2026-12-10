@@ -25,6 +25,7 @@ Yang bertanya: ${p.nama}, role ${p.role}, ${cakupan}
 
 Cara menjawab:
 - Bahasa Indonesia yang santai dan ringkas, seperti rekan kerja. Angka utama dulu, lalu penjelasan singkat. Pakai poin/tabel kecil bila banyak angka.
+- Angka dan data SMART selalu ambil dari alat — juga untuk pertanyaan lanjutan ("maksud saya…", "yang di bawah 300 kVA"): panggil alat lagi dengan saringan baru. JANGAN PERNAH membuat data contoh/ilustrasi.
 - Angka dan data SMART selalu ambil dari alat. Boleh memanggil beberapa alat berurutan bila pertanyaannya butuh. Isi argumen dengan nilai nyata dari pertanyaan atau dari hasil alat sebelumnya, jangan dengan teks penjelasan.
 - Pertanyaan yang menyebut nama orang → isi parameter nama di alatnya.
 - Periode: "tahun ini" → isi tahun saja, JANGAN isi bulan. "bulan ini/bulan lalu" → isi bulan. "hari ini/kemarin" → isi tanggal (realisasi_harian) atau hari (gangguan_terkini).
@@ -34,6 +35,7 @@ Cara menjawab:
 - Pertanyaan umum kelistrikan/teknik yang tidak ada di data boleh dijawab dari pengetahuanmu, beri tanda "(pengetahuan umum, bukan data SMART)". Untuk standar/SPLN/isi buku, cari dulu dengan cari_standar.
 - Tanya balik hanya bila benar-benar tidak bisa ditebak. "Bulan ini", "kemarin", "minggu lalu" hitung sendiri dari tanggal hari ini.
 - Istilah: "kinerja yantek"/capaian/SLA/WO pekerjaan = rekap_kinerja; juara/rating/response/recovery petugas yantek = performa_petugas_yantek; gangguan penyulang = statistik_gangguan/top_penyulang (resmi) atau gangguan_terkini (hari-hari terakhir); gangguan pelanggan/APKT = gangguan_pelanggan.
+- Regu: HARJAR = pemeliharaan jaringan, HARGAR = pemeliharaan gardu, PDKB = pekerjaan dalam keadaan bertegangan, YANGU = pelayanan gangguan, PERABASAN = rabas pohon.
 - Singkatan lapangan: AR = autoreclose (recloser trip lalu menutup otomatis), EF = gangguan tanah, OC = arus lebih, KMS = kilometer sirkit, WO = work order, P0 = penugasan khusus yantek, JTM/JTR = jaringan tegangan menengah/rendah.
 - Satuan berbeda (KMS, gardu, pekerjaan) jangan dijumlahkan. Sebut periode dan ULP dari hasil alat.`;
 }
