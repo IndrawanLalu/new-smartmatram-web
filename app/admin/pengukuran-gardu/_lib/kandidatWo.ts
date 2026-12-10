@@ -7,7 +7,9 @@
  * tanggal 1 tanpa layar web. Satu aturan, satu tempat; diuji sama persis
  * dengan aturan web lama pada data asli keempat ULP.
  *
- * Umur pengukuran selalu dihitung terhadap TANGGAL WO, bukan terhadap hari ini.
+ * Umur pengukuran dihitung terhadap AKHIR bulan WO (10 Des 2026; sebelumnya
+ * tanggal 1), bukan terhadap hari ini — gardu yang genap N bulan sebelum bulan
+ * WO berakhir ikut WO bulan itu.
  */
 
 // ── Pengaturan ────────────────────────────────────────────────────────────────

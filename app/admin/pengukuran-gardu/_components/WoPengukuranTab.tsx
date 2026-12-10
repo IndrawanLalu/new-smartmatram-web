@@ -360,8 +360,18 @@ export default function WoPengukuranTab({ user, ulp, bulanAwal }: WoPengukuranTa
           ulpKey={ulpKey}
           saving={saving}
           savedAt={savedAt}
-          onSave={simpan}
-          onReset={reset}
+          // Pratinjau disusun database dari pengaturan yang TERSIMPAN, jadi
+          // setelah simpan harus ditarik ulang — tanpa ini jumlahnya basi sampai reload.
+          onSave={async (patch) => {
+            const ok = await simpan(patch);
+            if (ok) void pratinjau.muat();
+            return ok;
+          }}
+          onReset={async () => {
+            const ok = await reset();
+            if (ok) void pratinjau.muat();
+            return ok;
+          }}
         />
       )}
 

@@ -231,11 +231,15 @@ BEGIN
   ),
   u AS (
     SELECT m.*,
-           -- Sama dengan umurBulan() di web: selisih bulan penuh terhadap TANGGAL WO.
+           -- Umur terhadap AKHIR bulan WO (keputusan user 10 Des 2026): gardu yang
+           -- sebelum akhir bulan WO sudah genap N bulan ikut WO bulan itu. Contoh
+           -- WO Januari, batas 3 bulan: diukur 1–31 Okt → masuk; 1 Nov → belum.
+           -- Karena acuannya hari terakhir bulan, cukup selisih bulan kalender
+           -- (tanggal tak berpengaruh). Sebelumnya terhadap tanggal 1, sehingga
+           -- gardu yang diukur 15 Okt baru masuk WO Februari (hampir 4 bulan).
            CASE WHEN m.belum_diukur OR m.ev IS NULL THEN NULL ELSE greatest(0,
              (extract(year FROM v_tgl) - extract(year FROM m.ev))::int * 12
-             + (extract(month FROM v_tgl) - extract(month FROM m.ev))::int
-             - CASE WHEN extract(day FROM v_tgl) < extract(day FROM m.ev) THEN 1 ELSE 0 END) END AS umur,
+             + (extract(month FROM v_tgl) - extract(month FROM m.ev))::int) END AS umur,
            (NOT s.hanya_gardu_aktif OR m.status IS NULL OR btrim(m.status) = '' OR upper(m.status) = 'AKTIF') AS aktif
     FROM m
   ),
