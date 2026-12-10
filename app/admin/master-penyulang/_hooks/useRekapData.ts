@@ -136,7 +136,7 @@ const rpcBelumAda = (e: { code?: string; message: string }) =>
   e.code === "PGRST202" || /could not find the function/i.test(e.message);
 
 /**
- * Dari SIMPANAN yang disegarkan pg_cron tiap 30 menit (`rekap_data_jtm_simpanan`,
+ * Dari SIMPANAN yang disegarkan pg_cron sekali sehari (00.00 WITA) (`rekap_data_jtm_simpanan`,
  * rekap-data-simpan.sql) — hitung langsung melewati batas waktu web.
  * Simpanan belum ada/belum terisi → hitung langsung satu panggilan
  * (`rekap_data_jtm_semua`) → server lama: per 1000 baris.
