@@ -14,6 +14,8 @@
  *                `/api/kondisi-tiang-periksa` (perbaiki selisih, WA admin).
  *   3. FOTO APKT  foto + petugas laporan gangguan APKT → Supabase Storage
  *                (apktFoto.mjs; otomatis 00.00–06.00 WITA + tombol manual web).
+ *   4. AMG       pengukuran gardu yang diantre "Kirim ke AMG" → AMG intranet
+ *                (amg.mjs; pindahan agen PC lama `smart-agent`, 10 Des 2026).
  *
  * Kenapa container sendiri: di homelab notif realtime mati diam-diam karena
  * pemicunya (wa-bot lama) tidak ikut dinyalakan, dan sebelumnya karena secret
@@ -25,6 +27,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { fetchUlang, jalankanFotoApkt } from "./apktFoto.mjs";
+import { jalankanAmg } from "./amg.mjs";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -167,7 +170,9 @@ function pantau(nama, langganan) {
 pantau("temuan", [["inspeksi", tanganiPerubahan], ["inspeksi_pohon", tanganiPerubahan]]);
 pantau("temuan-jtm", [["inspeksi_jtm_periksa", tanganiJtm]]);
 // Klien sendiri ber-fetch coba ulang: tidak mengubah perilaku realtime di atas.
-jalankanFotoApkt(createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false }, global: { fetch: fetchUlang } }), log);
+const supabaseUlang = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false }, global: { fetch: fetchUlang } });
+jalankanFotoApkt(supabaseUlang, log);
+jalankanAmg(supabaseUlang, log);
 
 // ── 2. Jadwal (WITA = UTC+8) ─────────────────────────────────────────────────
 let terakhirJadwal = "";
