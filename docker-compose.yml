@@ -27,23 +27,30 @@ services:
       HOSTNAME: "0.0.0.0"
       # web memanggil wa-bot lewat nama service (bukan 127.0.0.1)
       WA_BOT_URL: "http://wa-bot:3001"
-      # Chatbot → Ollama native di Windows host (endpoint OpenAI-compatible).
-      # qwen3:8b (~5,2 GB): tool calling andal, setia enumerasi data, tak bocor
-      # <think> via /v1. Gantikan qwen2.5:7b yg suka generalisasi kabur pada data
-      # banyak. BUKAN qwen3.6 36B (berat/OOM). GEMINI_API_KEY di .env placeholder.
-      CHAT_BASE_URL: "http://host.docker.internal:11434/v1"
+      # Tanya AI → Ollama systemd di host Ubuntu homelab (GPU RTX 2060 12 GB),
+      # endpoint OpenAI-compatible. Ollama mendengar di 172.19.0.1 = gateway
+      # jaringan compose `smart-mataram_default` (OLLAMA_HOST di unit systemd),
+      # BUKAN host.docker.internal (= 172.17.0.1, ditolak). Kalau jaringan compose
+      # dibuat ulang dengan subnet lain, alamat ini ikut berubah.
+      # qwen3-smart:14b = qwen3:14b + num_ctx 12288 (dibuat lewat /api/create):
+      # konteks bawaan 4096 memotong instruksi+alat+hasil data diam-diam. 12k,
+      # bukan 16k: 14B tak muat penuh di VRAM 12 GB, makin besar konteks makin
+      # banyak yang tumpah ke CPU (uji 10 Des: 16,6 → 21,7 tok/dtk). 14B dipilih
+      # di atas 8B karena jauh lebih tepat memilih alat & argumen (8B sering
+      # salah alat/ULP/nama); qwen3-smart:8b (16k) tetap ada sebagai cadangan.
+      # reasoning_effort none = mode berpikir qwen3 mati (jauh lebih cepat).
+      CHAT_BASE_URL: "http://172.19.0.1:11434/v1"
       CHAT_API_KEY: "ollama"
-      CHAT_MODELS: "qwen3:8b"
-      # Model lokal cold-load bisa lambat → longgarkan timeout ronde-1 (default 15s).
-      CHAT_TIMEOUT_MS: "60000"
-      # Embedding utk tool cari_standar → Ollama lokal (nomic-embed-text sudah ada).
-      # Default kode 127.0.0.1 salah di dalam container; pakai host.docker.internal.
-      EMBED_BASE_URL: "http://host.docker.internal:11434"
+      CHAT_MODELS: "qwen3-smart:14b"
+      CHAT_EXTRA: '{"reasoning_effort":"none"}'
+      # Model lokal perlu ±10 dtk dimuat ke GPU pada pertanyaan pertama.
+      CHAT_TIMEOUT_MS: "90000"
+      # Embedding untuk cari_standar → Ollama yang sama (nomic-embed-text).
+      EMBED_BASE_URL: "http://172.19.0.1:11434"
     ports:
       - "3100:3000"
     mem_limit: 1g
     extra_hosts:
-      # untuk akses Ollama native di Windows host (FAB chat, nanti)
       - "host.docker.internal:host-gateway"
 
   wa-bot:

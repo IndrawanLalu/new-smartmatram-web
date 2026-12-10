@@ -11,12 +11,17 @@ import {
   PanelRightOpen,
   TriangleAlert,
 } from "lucide-react";
+import TeksAi from "./TeksAi";
 
 interface Msg {
   role: "user" | "assistant";
   content: string;
   /** Giliran yang gagal — tampil di layar, tapi tidak pernah dikirim ke model. */
   error?: boolean;
+  /** Data yang dibaca asisten untuk jawaban ini, mis. "Rekap Kinerja Yantek". */
+  sumber?: string[];
+  /** Sedang membaca data apa (hanya selama jawaban disusun). */
+  status?: string;
 }
 
 interface Status {
@@ -30,13 +35,40 @@ interface Status {
  *  menebak asisten ini bisa apa. Tiap contoh di bawah memetakan satu alat yang
  *  memang dimiliki asisten (data gardu, prediksi ML, rekap & standar). */
 const CONTOH_TANYA = [
-  "Gardu mana yang overload hari ini?",
-  "Penyulang mana yang berisiko gangguan besok?",
-  "Berapa gangguan penyulang bulan ini?",
-  "Berapa jarak aman konduktor SUTM menurut standar?",
+  "Capaian kinerja yantek bulan ini, pekerjaan mana yang paling tertinggal?",
+  "Siapa juara yantek bulan lalu dan kenapa?",
+  "Penyulang mana paling sering gangguan tahun ini, dan temuan apa yang belum dikerjakan di sana?",
+  "Ada gangguan penyulang hari ini?",
 ];
 
-const IDLE_MS = 120_000; // longgar utk model lambat di ronde-1
+const IDLE_MS = 120_000; // longgar: model lokal perlu ±10 dtk dimuat ke GPU
+
+/**
+ * Stream jawaban = teks diselipi peristiwa berbingkai \u001E{json}\u001F dari
+ * server (status alat, sumber, galat). Bingkai dibuang dari teks yang tampil;
+ * bingkai yang belum utuh di ujung stream ditahan.
+ */
+function urai(acc: string) {
+  const ev: { status?: string; sumber?: string[]; galat?: string; ulang?: boolean }[] = [];
+  let teks = "";
+  for (const [i, potong] of acc.split(/\u001E([^\u001F]*)\u001F/).entries()) {
+    if (i % 2 === 0) { teks += potong; continue; }
+    try {
+      const e = JSON.parse(potong);
+      ev.push(e);
+      // Server membatalkan teks yang sudah tampil (panggilan alat yang bocor sebagai teks).
+      if (e.ulang) teks = "";
+    } catch { /* bingkai rusak */ }
+  }
+  const buka = teks.indexOf("\u001E");
+  if (buka >= 0) teks = teks.slice(0, buka);
+  return {
+    teks: teks.replace(/^\s+/, ""),
+    status: ev.filter((e) => e.status).at(-1)?.status,
+    sumber: ev.find((e) => e.sumber)?.sumber,
+    galat: ev.find((e) => e.galat)?.galat,
+  };
+}
 
 export default function AskAi() {
   const [open, setOpen] = useState(false);
@@ -105,9 +137,13 @@ export default function AskAi() {
         if (done) break;
         arm();
         acc += dec.decode(value, { stream: true });
-        setMessages((m) => upsertLast(m, acc));
+        const u = urai(acc);
+        setMessages((m) => upsertLast(m, u.teks, false, { status: u.status }));
       }
-      if (!acc.trim()) setMessages((m) => upsertLast(m, "Asisten tidak mengirim jawaban. Coba lagi.", true));
+      const u = urai(acc);
+      if (u.galat && !u.teks.trim()) setMessages((m) => upsertLast(m, u.galat!, true));
+      else if (!u.teks.trim()) setMessages((m) => upsertLast(m, "Asisten tidak mengirim jawaban. Coba lagi.", true));
+      else setMessages((m) => upsertLast(m, u.galat ? `${u.teks}\n\n⚠ ${u.galat}` : u.teks, false, { sumber: u.sumber }));
     } catch (err) {
       const msg = (err as Error).name === "AbortError"
         ? "Asisten tidak merespons (timeout). Coba lagi."
@@ -226,7 +262,8 @@ export default function AskAi() {
                     Ada yang mau ditanyakan?
                   </p>
                   <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-                    Asisten ini membaca data gardu, gangguan penyulang, prediksi risiko ML,
+                    Asisten membaca data SMART langsung: kinerja yantek, performa petugas
+                    yantek, gangguan penyulang & pelanggan, temuan, gardu, prediksi risiko,
                     dan buku standar PLN.
                   </p>
                   <div className="mt-3 space-y-1.5">
@@ -245,7 +282,7 @@ export default function AskAi() {
                 messages.map((m, i) => (
                   <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                     <div
-                      className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-[13px] leading-relaxed ${
+                      className={`max-w-[88%] break-words rounded-2xl px-3 py-2 text-[13px] leading-relaxed ${
                         m.error
                           ? "rounded-bl-sm border border-red-200 bg-red-50 text-red-700"
                           : m.role === "user"
@@ -269,13 +306,23 @@ export default function AskAi() {
                             </button>
                           )}
                         </>
+                      ) : m.role === "user" ? (
+                        <span className="whitespace-pre-wrap">{m.content}</span>
                       ) : (
-                        m.content || (
-                          <span className="flex items-center gap-1.5 text-ink-muted">
-                            <Loader2 size={14} className="animate-spin" />
-                            <span className="text-[12px]">menyusun jawaban…</span>
-                          </span>
-                        )
+                        <>
+                          {m.content && <TeksAi teks={m.content} />}
+                          {busy && i === messages.length - 1 && (!m.content || m.status) && (
+                            <span className="mt-1 flex items-center gap-1.5 text-ink-muted">
+                              <Loader2 size={14} className="animate-spin" />
+                              <span className="text-[12px]">{m.status ?? "menyusun jawaban…"}</span>
+                            </span>
+                          )}
+                          {m.sumber && m.sumber.length > 0 && (
+                            <p className="mt-2 border-t border-line pt-1.5 text-[10.5px] text-ink-muted">
+                              Sumber: {m.sumber.join(" · ")}
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -319,11 +366,12 @@ function shortModel(model: string): string {
   return model.split("/").pop()!.replace(/:free$/, "");
 }
 
-function upsertLast(msgs: Msg[], content: string, error = false): Msg[] {
+function upsertLast(msgs: Msg[], content: string, error = false, extra: Pick<Msg, "sumber" | "status"> = {}): Msg[] {
   const copy = [...msgs];
   const last = copy[copy.length - 1];
-  if (last && last.role === "assistant") copy[copy.length - 1] = { ...last, content, error };
-  else copy.push({ role: "assistant", content, error });
+  const baru: Msg = { role: "assistant", content, error, sumber: extra.sumber, status: extra.status };
+  if (last && last.role === "assistant") copy[copy.length - 1] = baru;
+  else copy.push(baru);
   return copy;
 }
 
