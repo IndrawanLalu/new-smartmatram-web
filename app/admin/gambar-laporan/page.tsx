@@ -9,6 +9,7 @@ import { PilihField, PilihTanggal } from "@/app/admin/_kit/Field";
 import { PilihUlp } from "@/app/admin/_kit/Saringan";
 import { canSeeAllUnits, UNITS } from "@/lib/roles";
 import { JENIS_LAPORAN } from "@/lib/gambar/laporan";
+import { SISTEM_MINGGU } from "@/app/admin/realisasi-harian-lm/_lib/mingguLm";
 import { useGambarLaporan } from "./_hooks/useGambarLaporan";
 
 /**
@@ -19,6 +20,7 @@ import { useGambarLaporan } from "./_hooks/useGambarLaporan";
  *
  * Jenis "per bulan" = satu ULP satu bulan (tanpa "Semua ULP"). Jenis "per
  * tanggal" (Realisasi Harian) = keempat ULP satu tanggal, khusus UP3.
+ * LM Mingguan: UP3 boleh "Semua ULP" + pilihan sistem minggu.
  */
 
 const NAMA_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
@@ -54,17 +56,23 @@ export default function GambarLaporanPage() {
   const [ulp, setUlp] = useState(daftarUlp[0]);
   const [bulan, setBulan] = useState(pilihanBulan[0].nilai);
   const [tgl, setTgl] = useState(hariIniWita);
+  const [sistem, setSistem] = useState<string>(SISTEM_MINGGU[0].kunci);
   const { hasil, membuat, galat, buat, kosongkan } = useGambarLaporan();
 
   // Saringan berubah → pratinjau lama tidak lagi sesuai pilihan.
   const ganti = <T,>(set: (v: T) => void) => (v: T) => { set(v); kosongkan(); };
   const info = JENIS_LAPORAN.find((j) => j.kunci === jenis)!;
   const perTanggal = info.per === "tanggal";
-  const saringan: Record<string, string> = perTanggal ? { tgl } : { ulp, bulan };
+  const bolehSemua = "semua" in info && semuaUnit;
+  const pilihanUlp = bolehSemua ? ["SEMUA", ...daftarUlp] : daftarUlp;
+  // "Semua ULP" hanya untuk jenis yang mengizinkannya — jenis lain kembali ke ULP pertama.
+  const ulpPakai = pilihanUlp.includes(ulp) ? ulp : daftarUlp[0];
+  const pakaiMinggu = "minggu" in info;
+  const saringan: Record<string, string> = perTanggal ? { tgl } : { ulp: ulpPakai, bulan, ...(pakaiMinggu ? { minggu: sistem } : {}) };
   const minta = { jenis, saringan };
   const periode = perTanggal
     ? `Semua ULP · ${new Date(`${tgl}T00:00:00`).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`
-    : `ULP ${ulp} · ${pilihanBulan.find((b) => b.nilai === bulan)?.label}`;
+    : `${ulpPakai === "SEMUA" ? "Semua ULP" : `ULP ${ulpPakai}`} · ${pilihanBulan.find((b) => b.nilai === bulan)?.label}`;
 
   return (
     <div className="text-ink flex flex-col gap-4">
@@ -76,10 +84,15 @@ export default function GambarLaporanPage() {
           <PilihTanggal label="Tanggal" nilai={tgl} onUbah={ganti((v: string) => { if (v) setTgl(v > hariIniWita() ? hariIniWita() : v); })} />
         ) : (
           <>
-            <PilihUlp nilai={ulp} onUbah={ganti(setUlp)} daftar={daftarUlp} />
+            <PilihUlp nilai={ulpPakai} onUbah={ganti(setUlp)} daftar={pilihanUlp} />
             <PilihField ikon={CalendarDays} label="Bulan" lebar="w-[185px]" nilai={bulan} onUbah={ganti(setBulan)}>
               {pilihanBulan.map((b) => <option key={b.nilai} value={b.nilai}>{b.label}</option>)}
             </PilihField>
+            {pakaiMinggu && (
+              <PilihField ikon={CalendarDays} label="Hitungan minggu" lebar="w-[185px]" nilai={sistem} onUbah={ganti(setSistem)}>
+                {SISTEM_MINGGU.map((m) => <option key={m.kunci} value={m.kunci}>{m.label}</option>)}
+              </PilihField>
+            )}
           </>
         )}
       </IsiTopbar>

@@ -2,12 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, Settings2, TriangleAlert } from "lucide-react";
+import UnduhGambarTombol from "@/app/admin/_components/UnduhGambarTombol";
 import AturLm4dxModal from "@/app/admin/kinerja-yantek/_components/AturLm4dxModal";
-import { barisDesimal, NAMA_MODUL_TINDAKAN, namaSumber, type BarisLm } from "@/app/admin/kinerja-yantek/_lib/lm4dx";
 import { BTN_GHOST, CARD, CHIP, CHIP_OFF, CHIP_ON, FIELD } from "@/app/admin/_ui";
 import { hariIniWita } from "@/app/admin/kinerja-yantek/_lib/realisasiHarian";
 import { useLmMingguan } from "../_hooks/useLmMingguan";
-import { angkaMingguan, barisKosong, persenCapaian, punyaRincian, targetRentang } from "../_lib/barisMingguan";
+import { angkaMingguan, barisKosong, mingguanDesimal, pembuatKeterangan, persenCapaian, punyaRincian, targetRentang } from "../_lib/barisMingguan";
 import { mingguKe, SISTEM_MINGGU, teksRentang } from "../_lib/mingguLm";
 
 /**
@@ -46,19 +46,7 @@ function Sel({ n, target, desimal }: { n: number; target: number | null; desimal
 export default function LmMingguan({ ulpAwal, daftarUlp, pengatur }: Props) {
   const o = useLmMingguan(ulpAwal);
   const [atur, setAtur] = useState(false);
-  const namaKategori = useMemo(() => new Map(o.kategori.map((k) => [k.kode, k.label])), [o.kategori]);
-  const namaTindakan = useMemo(
-    () => new Map(o.tindakan.map((t) => [t.kode, `${NAMA_MODUL_TINDAKAN[t.modul]} · ${t.nama}`])),
-    [o.tindakan],
-  );
-  /** Desimal bila dirinya atau salah satu rinciannya ber-KMS. */
-  const desimal = (b: BarisLm) => barisDesimal(b) || o.baris.some((x) => x.induk === b.id && barisDesimal(x));
-  const keterangan = (b: BarisLm) =>
-    b.sumber.length
-      ? b.sumber.map((s) => namaSumber(s, namaKategori, namaTindakan)).join(" + ")
-      : punyaRincian(b, o.baris)
-        ? o.baris.filter((x) => x.induk === b.id).map((x) => x.uraian).join(" + ")
-        : "belum ada sumber di SMART";
+  const keterangan = useMemo(() => pembuatKeterangan(o.baris, o.kategori, o.tindakan), [o.baris, o.kategori, o.tindakan]);
   const ket = SISTEM_MINGGU.find((s) => s.kunci === o.sistem)?.ket;
   const sekarang = mingguKe(o.minggu, hariIniWita());
   /** Baris total yang rinciannya disembunyikan. */
@@ -90,6 +78,11 @@ export default function LmMingguan({ ulpAwal, daftarUlp, pengatur }: Props) {
             <Settings2 size={14} /> Atur baris
           </button>
         )}
+        <UnduhGambarTombol
+          jenis="lm-mingguan"
+          saringan={{ ulp: o.ulp, bulan: o.bulan, minggu: o.sistem }}
+          alasanMati={o.loading ? "Tunggu data selesai dimuat." : o.baris.length === 0 ? "Belum ada baris LM Mingguan." : null}
+        />
         <div className="ml-auto text-xs text-ink-soft">
           Hitungan minggu
           <div className="mt-1 flex flex-wrap gap-1.5">
@@ -148,7 +141,7 @@ export default function LmMingguan({ ulpAwal, daftarUlp, pengatur }: Props) {
                 // Baris utama tanpa rincian ikut tampil sebagai kepala (seperti Perabasan).
                 const kepala = !b.induk;
                 const kosong = barisKosong(b, o.baris);
-                const d = desimal(b);
+                const d = mingguanDesimal(b, o.baris);
                 const target = o.minggu.map((w) => targetRentang(b, o.sla, w.dari, w.sampai));
                 const targetTotal = targetRentang(b, o.sla, o.minggu[0].dari, o.minggu[o.minggu.length - 1].sampai);
                 const tanpaSla = !!b.sla?.length && targetTotal === null;

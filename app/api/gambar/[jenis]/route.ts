@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { UNITS } from "@/lib/roles";
 import { JENIS_BUAT } from "@/lib/gambar/buat";
+import { SISTEM_MINGGU } from "@/app/admin/realisasi-harian-lm/_lib/mingguLm";
 import { GagalLaporan, JENIS_LAPORAN, type JenisLaporan, type Permintaan } from "@/lib/gambar/laporan";
 
 /**
  * Gambar laporan (PNG 1920×1080).
  *   Per bulan  : GET /api/gambar/<jenis>?ulp=AMPENAN&bulan=2026-10[&halaman=2][&unduh=1]
  *   Per tanggal: GET /api/gambar/<jenis>?tgl=2026-10-14[&unduh=1]   (semua ULP, UP3 saja)
+ *   LM Mingguan  : + &minggu=tetap|senin|iso; UP3 boleh ulp=SEMUA.
  *   jenis: lib/gambar/laporan.ts. Header `X-Jumlah-Halaman` = banyak halaman
  *   laporan itu (rating > 30 petugas dipecah). `unduh=1` → disajikan sebagai lampiran.
  * Per bulan: UP3 memilih ULP; peran lain selalu ULP sendiri, apa pun isi `ulp`.
@@ -36,7 +38,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ jeni
     namaBerkas = `${jenis}-${tgl}`;
   } else {
     const ulp = (user.role === "UP3" ? (sp.get("ulp") ?? "") : (user.unit ?? "")).toUpperCase();
-    if (!UNITS.some((u) => u.value === ulp)) {
+    const bolehSemua = "semua" in info && user.role === "UP3" && ulp === "SEMUA";
+    if (!bolehSemua && !UNITS.some((u) => u.value === ulp)) {
       return NextResponse.json({ error: "Pilih satu ULP (AMPENAN, CAKRANEGARA, GERUNG, TANJUNG)." }, { status: 400 });
     }
     const bulanArg = sp.get("bulan") ?? "";
@@ -44,8 +47,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ jeni
       return NextResponse.json({ error: "Parameter bulan harus YYYY-MM." }, { status: 400 });
     }
     const [tahun, bulan] = bulanArg.split("-").map(Number);
-    minta = { ulp, tahun, bulan, tgl: "", halaman };
-    namaBerkas = `${jenis}-${ulp.toLowerCase()}-${bulanArg}`;
+    const sistem = "minggu" in info ? (sp.get("minggu") ?? "tetap") : undefined;
+    if (sistem && !SISTEM_MINGGU.some((s) => s.kunci === sistem)) {
+      return NextResponse.json({ error: "Parameter minggu harus tetap, senin, atau iso." }, { status: 400 });
+    }
+    minta = { ulp, tahun, bulan, tgl: "", halaman, sistem };
+    namaBerkas = `${jenis}-${ulp.toLowerCase()}-${bulanArg}${sistem && sistem !== "tetap" ? `-${sistem}` : ""}`;
   }
 
   try {

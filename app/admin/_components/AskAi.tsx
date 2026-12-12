@@ -23,6 +23,13 @@ interface Msg {
   sumber?: string[];
   /** Sedang membaca data apa (hanya selama jawaban disusun). */
   status?: string;
+  /** Gambar laporan dari alat gambar_laporan — dikirim server, bukan ditulis model. */
+  gambar?: Gambar[];
+}
+
+interface Gambar {
+  url: string;
+  judul: string;
 }
 
 interface Status {
@@ -40,6 +47,7 @@ const CONTOH_TANYA = [
   "Siapa juara yantek bulan lalu dan kenapa?",
   "Penyulang mana paling sering gangguan tahun ini, dan temuan apa yang belum dikerjakan di sana?",
   "Ada gangguan penyulang hari ini?",
+  "Buatkan gambar LM mingguan bulan ini",
 ];
 
 const IDLE_MS = 120_000; // longgar: model lokal perlu ±10 dtk dimuat ke GPU
@@ -50,7 +58,7 @@ const IDLE_MS = 120_000; // longgar: model lokal perlu ±10 dtk dimuat ke GPU
  * bingkai yang belum utuh di ujung stream ditahan.
  */
 function urai(acc: string) {
-  const ev: { status?: string; sumber?: string[]; galat?: string; ulang?: boolean }[] = [];
+  const ev: { status?: string; sumber?: string[]; galat?: string; ulang?: boolean; gambar?: Gambar }[] = [];
   let teks = "";
   for (const [i, potong] of acc.split(/\u001E([^\u001F]*)\u001F/).entries()) {
     if (i % 2 === 0) { teks += potong; continue; }
@@ -68,6 +76,7 @@ function urai(acc: string) {
     status: ev.filter((e) => e.status).at(-1)?.status,
     sumber: ev.find((e) => e.sumber)?.sumber,
     galat: ev.find((e) => e.galat)?.galat,
+    gambar: ev.flatMap((e) => (e.gambar ? [e.gambar] : [])),
   };
 }
 
@@ -165,12 +174,13 @@ export default function AskAi() {
         arm();
         acc += dec.decode(value, { stream: true });
         const u = urai(acc);
-        setMessages((m) => upsertLast(m, u.teks, false, { status: u.status }));
+        setMessages((m) => upsertLast(m, u.teks, false, { status: u.status, gambar: u.gambar }));
       }
       const u = urai(acc);
-      if (u.galat && !u.teks.trim()) setMessages((m) => upsertLast(m, u.galat!, true));
+      if (u.galat && !u.teks.trim() && !u.gambar.length) setMessages((m) => upsertLast(m, u.galat!, true));
+      else if (!u.teks.trim() && u.gambar.length) setMessages((m) => upsertLast(m, "Ini gambarnya.", false, { sumber: u.sumber, gambar: u.gambar }));
       else if (!u.teks.trim()) setMessages((m) => upsertLast(m, "Asisten tidak mengirim jawaban. Coba lagi.", true));
-      else setMessages((m) => upsertLast(m, u.galat ? `${u.teks}\n\n⚠ ${u.galat}` : u.teks, false, { sumber: u.sumber }));
+      else setMessages((m) => upsertLast(m, u.galat ? `${u.teks}\n\n⚠ ${u.galat}` : u.teks, false, { sumber: u.sumber, gambar: u.gambar }));
     } catch (err) {
       if (dihentikanRef.current) {
         // Dihentikan pengguna: teks yang sudah tampil dipertahankan; kalau belum
@@ -178,7 +188,7 @@ export default function AskAi() {
         setMessages((m) => {
           const last = m.at(-1);
           return last?.content.trim()
-            ? upsertLast(m, `${last.content}\n\n_(dihentikan)_`, false, { sumber: last.sumber })
+            ? upsertLast(m, `${last.content}\n\n_(dihentikan)_`, false, { sumber: last.sumber, gambar: last.gambar })
             : upsertLast(m, "Dihentikan.", true);
         });
         return;
@@ -350,6 +360,14 @@ export default function AskAi() {
                       ) : (
                         <>
                           {m.content && <TeksAi teks={m.content} />}
+                          {m.gambar?.map((g) => (
+                            <a key={g.url} href={g.url} target="_blank" rel="noreferrer" title="Buka gambar ukuran penuh" className="mt-2 block">
+                              {/* URL publik bucket — bukan lewat next/image (kuota transform Supabase). */}
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={g.url} alt={g.judul} className="w-full rounded-lg border border-line" />
+                              <span className="mt-0.5 block text-[10.5px] text-ink-muted">{g.judul} · ketuk untuk buka / unduh</span>
+                            </a>
+                          ))}
                           {busy && i === messages.length - 1 && (!m.content || m.status) && (
                             <span className="mt-1 flex items-center gap-1.5 text-ink-muted">
                               <Loader2 size={14} className="animate-spin" />
@@ -416,10 +434,10 @@ function shortModel(model: string): string {
   return model.split("/").pop()!.replace(/:free$/, "");
 }
 
-function upsertLast(msgs: Msg[], content: string, error = false, extra: Pick<Msg, "sumber" | "status"> = {}): Msg[] {
+function upsertLast(msgs: Msg[], content: string, error = false, extra: Pick<Msg, "sumber" | "status" | "gambar"> = {}): Msg[] {
   const copy = [...msgs];
   const last = copy[copy.length - 1];
-  const baru: Msg = { role: "assistant", content, error, sumber: extra.sumber, status: extra.status };
+  const baru: Msg = { role: "assistant", content, error, sumber: extra.sumber, status: extra.status, gambar: extra.gambar };
   if (last && last.role === "assistant") copy[copy.length - 1] = baru;
   else copy.push(baru);
   return copy;

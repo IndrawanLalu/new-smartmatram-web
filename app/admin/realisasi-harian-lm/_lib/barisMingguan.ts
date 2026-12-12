@@ -15,8 +15,8 @@
 
 import { META } from "@/app/admin/kinerja-yantek/_lib/kinerjaMeta";
 import {
-  SUMBER_DRONE, SUMBER_JTM_BIASA, SUMBER_JTM_DRONE_KM, SUMBER_JTM2_TITIK, sumbangan,
-  type BarisLm, type ItemLm,
+  barisDesimal, NAMA_MODUL_TINDAKAN, namaSumber, SUMBER_DRONE, SUMBER_JTM_BIASA, SUMBER_JTM_DRONE_KM, SUMBER_JTM2_TITIK, sumbangan,
+  type BarisLm, type ItemLm, type Kategori, type Tindakan,
 } from "@/app/admin/kinerja-yantek/_lib/lm4dx";
 
 const KUNCI_META = new Set(META.map((m) => m.kunci));
@@ -69,6 +69,22 @@ export function susunMingguan(
     if (total) hasil.get(b.id)!.forEach((n, i) => { total[i] += n; });
   }
   return hasil;
+}
+
+/** Desimal bila dirinya atau salah satu rinciannya ber-KMS. */
+export const mingguanDesimal = (b: BarisLm, baris: BarisLm[]) =>
+  barisDesimal(b) || baris.some((x) => x.induk === b.id && barisDesimal(x));
+
+/** Pembuat keterangan sumber tiap baris (layar & gambar memakai yang sama). */
+export function pembuatKeterangan(baris: BarisLm[], kategori: Kategori[], tindakan: Tindakan[]) {
+  const namaKategori = new Map(kategori.map((k) => [k.kode, k.label]));
+  const namaTindakan = new Map(tindakan.map((t) => [t.kode, `${NAMA_MODUL_TINDAKAN[t.modul]} · ${t.nama}`]));
+  return (b: BarisLm) =>
+    b.sumber.length
+      ? b.sumber.map((s) => namaSumber(s, namaKategori, namaTindakan)).join(" + ")
+      : punyaRincian(b, baris)
+        ? baris.filter((x) => x.induk === b.id).map((x) => x.uraian).join(" + ")
+        : "belum ada sumber di SMART";
 }
 
 /** Baris yang tidak punya sumber dan tidak punya rincian = belum ada di SMART. */

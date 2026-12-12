@@ -3,9 +3,11 @@
  * Dipakai oleh app/api/wa-webhook (pesan masuk dari wa-gateway).
  * Logika command dipertahankan sama: #gardu, #beban, #overload, #inspeksi urgent, #rekap, #help.
  * #DATA (21 Okt 2026) membalas GAMBAR kartu gardu — lib/wa/dataGardu.ts.
+ * #LM (12 Des 2026) membalas GAMBAR Realisasi LM Mingguan — lib/wa/lmMingguan.ts.
  */
 
 import { cmdData, type BalasanMedia } from "./dataGardu";
+import { cmdLm } from "./lmMingguan";
 
 const SMART_MATARAM_URL = process.env.SMART_MATARAM_URL || "http://localhost:3000";
 const AGENT_SECRET = process.env.AGENT_SECRET || "";
@@ -78,6 +80,7 @@ function cmdHelp() {
     "🔍 *#gardu <kode/nama/alamat>*\nInfo gardu + lokasi Maps\n» #gardu AM005\n» #gardu ampenan baru\n\n" +
     "⚡ *#beban <kode>*\nData pengukuran terakhir gardu\n» #beban AM005\n\n" +
     "🖼️ *#DATA <kode>*\nKartu gambar gardu: beban puncak, per jurusan, tegangan ujung, pemeliharaan\n» #DATA AM001\n\n" +
+    "📊 *#LM <ULP>*\nGambar Realisasi LM Mingguan bulan ini\n» #LM AMPENAN · #LM UP3\n\n" +
     "🔴 *#overload*\nGardu overload (≥80%) & suhu tinggi\n\n" +
     "🚨 *#inspeksi urgent*\nTemuan urgent yang belum selesai\n\n" +
     "📊 *#rekap*\nRingkasan data hari ini\n\n" +
@@ -177,6 +180,7 @@ export async function handleCommand(text: string): Promise<string | BalasanMedia
   if (lower.startsWith("gardu") || lower.startsWith("alamat")) return cmdGardu(raw.replace(/^(gardu|alamat)\s*/i, ""));
   if (lower.startsWith("beban")) return cmdBeban(args);
   if (lower === "data" || lower.startsWith("data ")) return cmdData(args);
+  if (lower === "lm" || lower.startsWith("lm ")) return cmdLm(args);
   if (lower === "overload" || lower === "gardu overload" || lower === "anomali") return cmdOverload();
   if (lower.startsWith("inspeksi urgent") || lower === "urgent") return cmdInspeksiUrgent();
   if (lower === "rekap" || lower === "summary" || lower === "laporan") return cmdRekap();

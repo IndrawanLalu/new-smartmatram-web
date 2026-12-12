@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServer } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { canSeeAllUnits, type Role } from "@/lib/roles";
@@ -6,7 +7,7 @@ import { normUlp } from "@/lib/tanyaAi/argumen";
 import { instruksi } from "@/lib/tanyaAi/prompt";
 import { modelLokal, MODELS, terkonfigurasi } from "@/lib/tanyaAi/llm";
 import { jawab } from "@/lib/tanyaAi/jawab";
-import type { KonteksAlat, Penanya } from "@/lib/tanyaAi/jenis";
+import type { GambarAi, KonteksAlat, Penanya } from "@/lib/tanyaAi/jenis";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,12 @@ export const dynamic = "force-dynamic";
  * Stream ke klien berupa teks jawaban, diselipi peristiwa berbingkai
  * \u001E{json}\u001F: {"status": "..."} saat alat berjalan, {"ulang": true} =
  * buang teks sebelumnya (panggilan alat yang bocor sebagai teks), dan
- * {"sumber": [...]} di akhir. Klien membuang bingkai itu dari teks.
+ * {"sumber": [...]} di akhir, {"gambar": {url, judul}} dari alat gambar_laporan.
+ * Klien membuang bingkai itu dari teks.
+ *
+ * HP (12 Des 2026, menu Tanya AI admin & UP3) masuk dengan
+ * `Authorization: Bearer <access_token Supabase>` — tanpa cookie. Alat tetap
+ * berjalan dengan sesi pengguna itu (RLS berlaku).
  */
 
 // Pagar kuota harian — hanya bermakna untuk API berbayar. Model lokal: tanpa batas.
@@ -44,9 +50,17 @@ function cekKuota(userId: string): string | null {
 
 const peristiwa = (isi: object) => `\u001E${JSON.stringify(isi)}\u001F`;
 
-async function penanya(): Promise<{ p: Penanya; sb: Awaited<ReturnType<typeof createSupabaseServer>> } | null> {
-  const sb = await createSupabaseServer();
-  const { data: { user } } = await sb.auth.getUser();
+/** Klien Supabase atas nama pemilik token HP — RLS berlaku seperti sesi web. */
+const klienToken = (token: string) =>
+  createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+async function penanya(req: Request): Promise<{ p: Penanya; sb: SupabaseClient } | null> {
+  const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const sb = token ? klienToken(token) : await createSupabaseServer();
+  const { data: { user } } = token ? await supabaseAdmin.auth.getUser(token) : await sb.auth.getUser();
   if (!user) return null;
   const { data: r } = await supabaseAdmin.from("user_roles").select("role,unit,name").eq("user_id", user.id).maybeSingle();
   return {
@@ -76,14 +90,14 @@ function pangkasRiwayat(riwayat: { role: string; content: string }[]) {
       : { role: m.role, content: m.content.slice(0, 2000) });
 }
 
-export async function GET() {
-  const siapa = await penanya();
+export async function GET(req: Request) {
+  const siapa = await penanya(req);
   if (!siapa) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return NextResponse.json({ model: MODELS[0], models: MODELS, online: terkonfigurasi(), installed: terkonfigurasi() });
 }
 
 export async function POST(req: Request) {
-  const siapa = await penanya();
+  const siapa = await penanya(req);
   if (!siapa) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { p, sb } = siapa;
 
@@ -95,6 +109,7 @@ export async function POST(req: Request) {
   const kuota = cekKuota(p.id);
   if (kuota) return NextResponse.json({ error: kuota }, { status: 429 });
 
+  const gambar: GambarAi[] = [];
   const urutan = body.model && MODELS.includes(body.model) ? [body.model, ...MODELS.filter((m) => m !== body.model)] : MODELS;
   const semuaUlp = canSeeAllUnits(p.role);
   const konteks: KonteksAlat = {
@@ -103,6 +118,7 @@ export async function POST(req: Request) {
     // Selain UP3 dikunci ke ULP sendiri — argumen model diabaikan.
     ulp: (dariModel) => (semuaUlp ? normUlp(dariModel) : p.unit),
     pertanyaan,
+    kirimGambar: (g) => { gambar.push(g); kirimKeKlien(peristiwa({ gambar: g })); },
   };
 
   const messages: unknown[] = [{ role: "system", content: instruksi(p) }, ...pangkasRiwayat(riwayat)];
@@ -112,12 +128,15 @@ export async function POST(req: Request) {
   const henti = new AbortController();
   req.signal.addEventListener("abort", () => henti.abort());
 
+  // Diisi saat stream mulai — alat gambar_laporan memanggilnya lewat konteks.
+  let kirimKeKlien: (t: string) => void = () => {};
   const stream = new ReadableStream<Uint8Array>({
     async start(ctl) {
       const kirim = (t: string) => {
         if (henti.signal.aborted) return;
         try { ctl.enqueue(enc.encode(t)); } catch { henti.abort(); }
       };
+      kirimKeKlien = kirim;
       const h = await jawab(messages, urutan, konteks, kirim, (e) => kirim(peristiwa(e)), henti.signal);
       if (h.galat) kirim(peristiwa({ galat: h.galat }));
       if (h.sumber.length) kirim(peristiwa({ sumber: h.sumber }));
@@ -126,7 +145,7 @@ export async function POST(req: Request) {
       // Riwayat (keputusan user 10 Des 2026) — gagal simpan tidak mengganggu jawaban.
       const { error } = await supabaseAdmin.from("tanya_ai_riwayat").insert({
         user_id: p.id, nama: p.nama, role: p.role, unit: p.unit, pertanyaan,
-        jawaban: h.jawaban.slice(0, 20_000), alat: h.alat, model: h.model, durasi_ms: Date.now() - mulaiMs, galat: h.galat,
+        jawaban: [h.jawaban, ...gambar.map((g) => `[gambar] ${g.judul}: ${g.url}`)].join("\n").slice(0, 20_000), alat: h.alat, model: h.model, durasi_ms: Date.now() - mulaiMs, galat: h.galat,
       });
       if (error) console.error("[tanya-ai] simpan riwayat:", error.message);
     },

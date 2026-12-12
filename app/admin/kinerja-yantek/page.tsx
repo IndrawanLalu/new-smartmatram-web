@@ -15,7 +15,7 @@ import CetakWoModal from "./_components/CetakWoModal";
 import RealisasiBulananModal from "./_components/RealisasiBulananModal";
 import CentangRealisasiModal from "./_components/CentangRealisasiModal";
 import RealisasiHarian from "./_components/RealisasiHarian";
-import UnduhGambarTombol from "./_components/UnduhGambarTombol";
+import UnduhGambarTombol from "@/app/admin/_components/UnduhGambarTombol";
 import { PilihPeriode, PilihUlp } from "@/app/admin/_kit/Saringan";
 
 /**
@@ -86,7 +86,11 @@ export default function KinerjaYantekPage() {
         <Tombol onClick={muatUlang} disabled={loading} ikon={<RefreshCw size={15} className={loading ? "animate-spin" : ""} />}>
           Muat ulang
         </Tombol>
-        <UnduhGambarTombol ulp={ulp} tahun={tahun} bulan={bulan} />
+        <UnduhGambarTombol
+          jenis="rekap-kinerja"
+          saringan={{ ulp, bulan: `${tahun}-${String(bulan).padStart(2, "0")}` }}
+          alasanMati={ulp === "SEMUA" ? "Pilih satu ULP dulu — gambarnya per ULP." : bulan === 0 ? "Pilih satu bulan dulu — gambarnya per bulan." : null}
+        />
       </IsiTopbar>
 
       {bolehSla && (

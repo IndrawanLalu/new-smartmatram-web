@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { ambilBarisLm, ambilItemLm, ambilRefLm } from "@/app/admin/kinerja-yantek/_hooks/useLm4dx";
 import { hariIniWita } from "@/app/admin/kinerja-yantek/_lib/realisasiHarian";
 import type { BarisLm, ItemLm, Kategori, Tindakan } from "@/app/admin/kinerja-yantek/_lib/lm4dx";
 import { bagiMinggu, mingguKe, type SistemMinggu } from "../_lib/mingguLm";
-import { bulanDalam, kunciRentang, susunMingguan, type PetaSla } from "../_lib/barisMingguan";
+import { susunMingguan, type PetaSla } from "../_lib/barisMingguan";
+import { muatLmMingguan } from "../_lib/muatMingguan";
 
 /**
  * Data tab LM Mingguan: daftar baris (`lm4dx_baris` laporan 'mingguan', per
@@ -14,23 +14,9 @@ import { bulanDalam, kunciRentang, susunMingguan, type PetaSla } from "../_lib/b
  * bisa melewati batas bulan) dari realisasi_rentang + PDKB, SEMUA status —
  * termasuk yang belum disetujui/diverifikasi (keputusan user 23 Nov; beda
  * dengan tab harian). Target = SLA bulanan (`sla_rekap`, sama dengan Rekap
- * Kinerja) tiap bulan yang disentuh minggu-minggunya.
+ * Kinerja) tiap bulan yang disentuh minggu-minggunya. Pembacanya di
+ * `_lib/muatMingguan.ts` (dipakai juga gambar laporan).
  */
-
-async function ambilSla(ulp: string, dari: string, sampai: string, kunci: string[]): Promise<PetaSla> {
-  const minta = bulanDalam(dari, sampai).flatMap((bln) => kunci.map((k) => ({ bln, k })));
-  const hasil = await Promise.all(minta.map(({ bln, k }) =>
-    supabaseBrowser.rpc("sla_rekap", {
-      p_ulp: ulp === "SEMUA" ? null : ulp, p_kunci: k, p_tahun: Number(bln.slice(0, 4)), p_bulan: Number(bln.slice(5, 7)),
-    }),
-  ));
-  const peta: PetaSla = new Map();
-  hasil.forEach(({ data, error }, i) => {
-    if (error) throw new Error(`SLA gagal dibaca: ${error.message}`);
-    peta.set(`${minta[i].k}|${minta[i].bln}`, data === null ? null : Number(data));
-  });
-  return peta;
-}
 
 export function useLmMingguan(ulpAwal: string) {
   const [ulp, gantiUlp] = useState(ulpAwal);
@@ -53,18 +39,13 @@ export function useLmMingguan(ulpAwal: string) {
     let hidup = true;
     (async () => {
       try {
-        const [barisLm, ref] = await Promise.all([ambilBarisLm(ulp, "mingguan"), ambilRefLm()]);
-        const kunciSla = [...new Set(barisLm.flatMap((b) => b.sla ?? []))];
-        const [isi, slaBaru] = await Promise.all([
-          ambilItemLm(ulp, dari, sampai, barisLm, false, kunciRentang(barisLm)),
-          ambilSla(ulp, dari, sampai, kunciSla),
-        ]);
+        const d = await muatLmMingguan(supabaseBrowser, ulp, dari, sampai);
         if (!hidup) return;
-        setBaris(barisLm);
-        setKategori(ref.kategori);
-        setTindakan(ref.tindakan);
-        setItem(isi);
-        setSla(slaBaru);
+        setBaris(d.baris);
+        setKategori(d.kategori);
+        setTindakan(d.tindakan);
+        setItem(d.item);
+        setSla(d.sla);
         setGalat(null);
       } catch (e) {
         if (!hidup) return;

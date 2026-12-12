@@ -22,6 +22,14 @@ export interface KonteksAlat {
   ulp: (dariModel: unknown) => string | null;
   /** Pertanyaan terakhir pengguna — cadangan bila model lupa mengisi argumen (mis. nama). */
   pertanyaan: string;
+  /** Tampilkan gambar ke pengguna langsung (bukan lewat teks model) — alat gambar_laporan. */
+  kirimGambar: (g: GambarAi) => void;
+}
+
+/** Gambar yang ditampilkan di jendela Tanya AI (web & HP). */
+export interface GambarAi {
+  url: string;
+  judul: string;
 }
 
 /** Skema parameter gaya OpenAI (JSON Schema). */
