@@ -69,7 +69,7 @@ const BUTUH_DATA = /gardu|overload|beban|kva|gangguan|penyulang|kinerja|realisas
  * nyata 10 Des 2026 (qwen3:14b, percakapan panjang): "gardu overload sampai
  * hari ini" dijawab tabel karangan "G-0102 Gardu Ampenan 1" + tautan Maps kosong.
  */
-const TEGURAN = "[Pesan sistem] Jawabanmu tadi tidak memakai alat, jadi angka/daftarnya tidak berasal dari SMART dan sudah dibuang. Panggil alat yang sesuai sekarang, lalu jawab HANYA dari hasil alat. Kalau tidak ada alat yang cocok, katakan bahwa data itu belum bisa dibaca Tanya AI. Jangan pernah membuat data contoh.";
+const TEGURAN = "[Pesan sistem] Jawabanmu tadi tidak memakai alat, jadi angka/daftarnya tidak berasal dari SMART dan sudah dibuang. Panggil alat yang sesuai sekarang, lalu jawab HANYA dari hasil alat. Kalau tidak ada alat yang cocok, katakan bahwa data itu belum bisa dibaca SMART AI. Jangan pernah membuat data contoh.";
 
 export interface CatatanAlat { nama: string; argumen: Record<string, unknown>; ms: number; galat?: string }
 

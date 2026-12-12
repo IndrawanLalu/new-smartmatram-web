@@ -27,7 +27,7 @@ export async function simpanGambar(folder: string, png: Buffer, buangLama = true
  * Pemanggil yang menjaga hak akses ULP (pembuatnya membaca dengan service role).
  */
 export async function simpanLaporan(jenis: JenisLaporan, minta: Omit<Permintaan, "halaman">, maksHalaman = 3) {
-  const folder = `${jenis}/${minta.ulp}${minta.sistem ? `-${minta.sistem}` : ""}`;
+  const folder = `${jenis}/${minta.ulp}${minta.sistem ? `-${minta.sistem}` : ""}${minta.penyulang ? `-${minta.penyulang.replace(/[^A-Za-z0-9]+/g, "_")}` : ""}`;
   const url: string[] = [];
   let jumlahHalaman = 1;
   for (let h = 1; h <= Math.min(jumlahHalaman, maksHalaman); h++) {

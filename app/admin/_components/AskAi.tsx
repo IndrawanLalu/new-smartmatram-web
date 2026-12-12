@@ -218,7 +218,7 @@ export default function AskAi() {
         className="flex items-center gap-1.5 rounded-xl border border-navy-200 bg-white px-2.5 py-1.5 text-[13px] font-semibold text-navy-600 transition-colors hover:border-navy-300 hover:bg-navy-50"
       >
         <Sparkles size={15} className="shrink-0 text-accent" />
-        <span>Tanya AI</span>
+        <span>SMART AI</span>
       </button>
 
       {open && (
@@ -241,7 +241,7 @@ export default function AskAi() {
             <div className="flex shrink-0 items-center gap-2 bg-navy-600 px-4 py-3 text-white">
               <Sparkles size={18} className="shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="font-display text-sm font-bold leading-tight">Tanya AI</p>
+                <p className="font-display text-sm font-bold leading-tight">SMART AI</p>
                 <p className="flex items-center gap-1 truncate text-[10px] text-white/75">
                   <span
                     className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${

@@ -35,7 +35,7 @@ interface Kejadian {
   durasiMnt: number | null; durasiTeks: string; fasilitas: string; indikator: string;
 }
 
-async function kejadianSheet(p: Periode, ulp: string | null): Promise<Kejadian[]> {
+export async function kejadianSheet(p: Periode, ulp: string | null): Promise<Kejadian[]> {
   const out: Kejadian[] = [];
   for (const r of await fetchSheetData("gangguanPenyulang", "A:S")) {
     const date = parseTglID(r.TANGGAL);

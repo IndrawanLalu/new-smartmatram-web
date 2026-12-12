@@ -12,7 +12,7 @@ import { P, type Alat } from "../jenis";
  * tidak pernah melewati (dan tidak bisa dikarang) model.
  *
  * Hak akses sama dengan rute /api/gambar: selain UP3 selalu ULP sendiri;
- * "semua ULP" hanya untuk UP3 (LM Mingguan baris UP3, Realisasi Harian).
+ * "semua ULP" hanya untuk UP3 (LM Mingguan baris UP3, Realisasi Harian, grafik).
  */
 
 const NAMA: Record<string, JenisLaporan> = {
@@ -20,13 +20,19 @@ const NAMA: Record<string, JenisLaporan> = {
   lm_mingguan: "lm-mingguan",
   realisasi_harian: "realisasi-harian",
   performa_yantek: "rating-yantek",
+  // Grafik manajemen (lib/grafik) — "grafik/chart/diagram".
+  grafik_gangguan: "grafik-gangguan",
+  grafik_kinerja: "grafik-kinerja",
+  grafik_lm_mingguan: "grafik-lm-mingguan",
+  grafik_yantek: "grafik-yantek",
+  grafik_gardu: "grafik-gardu",
 };
 
 export const gambarLaporan: Alat = {
   nama: "gambar_laporan",
   sumber: "Gambar Laporan",
   deskripsi:
-    "Membuat dan MENAMPILKAN gambar laporan (PNG) ke pengguna. Pakai HANYA bila pengguna meminta gambar/infografis/foto laporan ('kirim gambar', 'buatkan gambar'). Jenis: rekap_kinerja (Rekap Kinerja Pelayanan Teknik satu ULP sebulan), lm_mingguan (Realisasi LM Mingguan: M1–M4, target SLA, capaian), realisasi_harian (Realisasi Harian SMART Mataram keempat ULP satu tanggal), performa_yantek (Rekap Performa Yantek per petugas). Setelah alat berhasil, gambar SUDAH tampil — cukup jawab satu-dua kalimat, jangan menyalin angka.",
+    "Membuat dan MENAMPILKAN gambar laporan (PNG) ke pengguna. Pakai HANYA bila pengguna meminta gambar/infografis/foto laporan ('kirim gambar', 'buatkan gambar'). Jenis: rekap_kinerja (Rekap Kinerja Pelayanan Teknik satu ULP sebulan), lm_mingguan (Realisasi LM Mingguan: M1–M4, target SLA, capaian), realisasi_harian (Realisasi Harian SMART Mataram keempat ULP satu tanggal), performa_yantek (Rekap Performa Yantek per petugas). Bila pengguna meminta GRAFIK/chart/diagram: grafik_gangguan (tren gangguan penyulang Jan–Des vs tahun lalu; boleh satu penyulang), grafik_kinerja (capaian SLA per jenis pekerjaan), grafik_lm_mingguan (LM Mingguan per minggu), grafik_yantek (peta kinerja petugas yantek), grafik_gardu (kesehatan beban gardu terkini). Setelah alat berhasil, gambar SUDAH tampil — cukup jawab satu-dua kalimat, jangan menyalin angka.",
   parameter: {
     type: "object",
     properties: {
@@ -35,7 +41,8 @@ export const gambarLaporan: Alat = {
       tahun: P.tahun,
       bulan: P.bulan,
       tanggal: { type: "string", description: "YYYY-MM-DD, hanya untuk realisasi_harian. Kosongkan untuk hari ini." },
-      minggu: { type: "string", enum: SISTEM_MINGGU.map((s) => s.kunci), description: "Hanya lm_mingguan: hitungan minggu. Kosongkan bila tidak disebut." },
+      minggu: { type: "string", enum: SISTEM_MINGGU.map((s) => s.kunci), description: "Hanya lm_mingguan / grafik_lm_mingguan: hitungan minggu. Kosongkan bila tidak disebut." },
+      penyulang: { type: "string", description: "Hanya grafik_gangguan: nama penyulang bila disebut. Kosongkan bila tidak." },
     },
     required: ["jenis"],
   },
@@ -65,7 +72,8 @@ export const gambarLaporan: Alat = {
     const sistem = "minggu" in info ? (SISTEM_MINGGU.find((s) => s.kunci === toStr(args.minggu))?.kunci ?? "tetap") : undefined;
 
     try {
-      const g = await simpanLaporan(jenis, { ulp, tahun, bulan, tgl, sistem });
+      const penyulang = jenis === "grafik-gangguan" ? toStr(args.penyulang) : undefined;
+      const g = await simpanLaporan(jenis, { ulp, tahun, bulan, tgl, sistem, penyulang });
       const nama = ulp === "SEMUA" ? "UP3 Mataram" : `ULP ${ulp}`;
       g.url.forEach((url, i) => k.kirimGambar({
         url,
