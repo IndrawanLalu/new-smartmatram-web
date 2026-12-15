@@ -42,7 +42,12 @@ export interface InspeksiJtm {
 
 /** Baris daftar = inspeksi + panjang segmennya + catatan kembar. */
 export interface BarisJtm extends InspeksiJtm {
+  /** Km realisasi — aturan Rekap Kinerja: disetujui = km beku (inspeksi_jtm_km),
+   *  selainnya = panjang pakai segmen (titik, atau ketikan bila belum dititik). */
   panjang_km: number;
+  /** Masuk realisasi periode terpilih (menunggu persetujuan/disetujui, dikirim
+   *  dalam periode) — sama dengan Rekap Kinerja. Tidak diisi = dihitung. */
+  dihitung?: boolean;
   /** WO asal (J4): nama & tanggal WO inspeksi yang tersambung. null = di luar WO. */
   wo_nama: string | null;
   tgl_wo: string | null;
@@ -109,7 +114,9 @@ export function useDaftarJtm(user: CurrentUser) {
   const tahunIni = sekarang.getFullYear();
 
   const [data, setData] = useState<InspeksiJtm[]>([]);
+  /** Km realisasi per inspeksi (aturan Rekap Kinerja). */
   const [panjang, setPanjang] = useState<Map<string, number>>(new Map());
+  const [dihitung, setDihitung] = useState<Set<string>>(new Set());
   const [woPeta, setWoPeta] = useState<Map<string, { nama: string; tgl: string }>>(new Map());
   const [idDrone, setIdDrone] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -158,11 +165,6 @@ export function useDaftarJtm(user: CurrentUser) {
       if (ulp !== "SEMUA") x = x.eq("ulp", ulp);
       return x;
     };
-    const segmen = () => {
-      let x = supabaseBrowser.from("segmen_ringkas").select("segmen_id,panjang_km").order("segmen_id");
-      if (ulp !== "SEMUA") x = x.eq("ulp", ulp);
-      return x;
-    };
     // Sambungan inspeksi → WO. Dua tabel kecil (hanya yang ber-WO), jadi
     // ditarik utuh daripada mengubah view daftar.
     const sambung = () =>
@@ -170,14 +172,32 @@ export function useDaftarJtm(user: CurrentUser) {
     const itemWo = () => supabaseBrowser.from("wo_inspeksi_item_status").select("id,wo_nama,tgl_wo").order("id");
     // Inspeksi Tier 1 + drone — sedikit, ditarik utuh seperti sambungan WO.
     const drone = () => supabaseBrowser.from("inspeksi_jtm").select("id").eq("drone", true).order("id");
-    const [a, t, s, sb, iw, dr] = await Promise.all([
+    const [a, t, sb, iw, dr] = await Promise.all([
       fetchAllRows<InspeksiJtm>(aktif),
       fetchAllRows<InspeksiJtm>(tertutup),
-      fetchAllRows<{ segmen_id: string; panjang_km: number | null }>(segmen),
       fetchAllRows<{ id: string; wo_item_id: string }>(sambung).catch(() => []),
       fetchAllRows<{ id: string; wo_nama: string; tgl_wo: string }>(itemWo).catch(() => []),
       fetchAllRows<{ id: string }>(drone).catch(() => []),
     ]);
+    // Km = aturan Rekap Kinerja: panjang pakai segmen (dibaca per id, jadi
+    // segmen yang tercatat di ULP lain tetap terbaca), disetujui = km beku.
+    const idSegmen = [...new Set([...a, ...t].map((d) => d.segmen_id).filter((x): x is string => !!x))];
+    const idSetuju = t.filter((d) => d.status === "Diverifikasi").map((d) => d.id);
+    const [sp, kd] = await Promise.all([
+      Promise.all(potong(idSegmen).map((ids) =>
+        supabaseBrowser.from("segmen_panjang").select("segmen_id,panjang_pakai_km").in("segmen_id", ids)
+          .then(({ data: r, error }) => { if (error) throw new Error(error.message); return r ?? []; }))),
+      Promise.all(potong(idSetuju).map((ids) =>
+        supabaseBrowser.from("inspeksi_jtm_km").select("inspeksi_id,km").in("inspeksi_id", ids)
+          .then(({ data: r, error }) => { if (error) throw new Error(error.message); return r ?? []; }))),
+    ]);
+    const kmSegmen = new Map(sp.flat().map((x) => [x.segmen_id as string, Number(x.panjang_pakai_km ?? 0)]));
+    const kmBeku = new Map(kd.flat().map((x) => [x.inspeksi_id as string, x.km as number | null]));
+    const km = new Map([...a, ...t].map((d) => {
+      const beku = kmBeku.get(d.id);
+      const segmen = d.segmen_id ? (kmSegmen.get(d.segmen_id) ?? 0) : 0;
+      return [d.id, beku !== undefined && beku !== null ? Number(beku) : segmen] as const;
+    }));
     const woItem = new Map(iw.map((x) => [x.id, x]));
     const wo = new Map(
       sb.flatMap((x) => {
@@ -185,7 +205,15 @@ export function useDaftarJtm(user: CurrentUser) {
         return i ? [[x.id, { nama: i.wo_nama, tgl: i.tgl_wo }] as const] : [];
       }),
     );
-    return { rows: [...a, ...t], km: new Map(s.map((x) => [x.segmen_id, Number(x.panjang_km ?? 0)])), wo, drone: new Set(dr.map((x) => x.id)) };
+    // Masuk realisasi periode = aturan Rekap Kinerja (bulan DIKIRIM, WITA).
+    const awalMs = Date.parse(`${awal}T00:00:00+08:00`);
+    const akhirMs = Date.parse(`${akhir}T23:59:59.999+08:00`);
+    const dihitung = new Set([...a, ...t].filter((d) => {
+      if (d.status !== "Selesai" && d.status !== "Diverifikasi") return false;
+      const w = d.tgl_selesai ? Date.parse(d.tgl_selesai) : NaN;
+      return w >= awalMs && w <= akhirMs;
+    }).map((d) => d.id));
+    return { rows: [...a, ...t], km, dihitung, wo, drone: new Set(dr.map((x) => x.id)) };
   }, [ulp, bulan, tahun]);
 
   useEffect(() => {
@@ -195,6 +223,7 @@ export function useDaftarJtm(user: CurrentUser) {
         if (!hidup) return;
         setData(h.rows);
         setPanjang(h.km);
+        setDihitung(h.dihitung);
         setWoPeta(h.wo);
         setIdDrone(h.drone);
         setGalat(null);
@@ -219,14 +248,15 @@ export function useDaftarJtm(user: CurrentUser) {
     return data
       .map((d) => ({
         ...d,
-        panjang_km: d.segmen_id ? (panjang.get(d.segmen_id) ?? 0) : 0,
+        panjang_km: panjang.get(d.id) ?? 0,
+        dihitung: dihitung.has(d.id),
         wo_nama: woPeta.get(d.id)?.nama ?? null,
         tgl_wo: woPeta.get(d.id)?.tgl ?? null,
         drone: idDrone.has(d.id),
         kembar: d.status !== "Diverifikasi" && d.status !== "Dibatalkan" ? (terbuka.get(kunci(d)) ?? 1) - 1 : 0,
       }))
       .sort((x, y) => (y.tgl_selesai ?? y.tgl_mulai ?? "").localeCompare(x.tgl_selesai ?? x.tgl_mulai ?? ""));
-  }, [data, panjang, woPeta, idDrone]);
+  }, [data, panjang, dihitung, woPeta, idDrone]);
 
   const dicari = useMemo(() => {
     const k = cari.trim().toUpperCase();

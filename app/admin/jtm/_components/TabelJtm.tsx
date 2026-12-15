@@ -114,7 +114,7 @@ export default function TabelJtm({ baris, loading, onDetail }: Props) {
       <div className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs text-ink-soft">
         <span>
           {(hal - 1) * PAGE_SIZE + 1}–{Math.min(hal * PAGE_SIZE, baris.length)} dari {baris.length} inspeksi ·{" "}
-          {km(baris.reduce((a, d) => a + d.panjang_km, 0))}
+          realisasi {km(baris.filter((d) => d.dihitung !== false).reduce((a, d) => a + d.panjang_km, 0))}
         </span>
         <div className="flex items-center gap-1">
           <button onClick={() => setHalaman(hal - 1)} disabled={hal <= 1} className="p-1.5 rounded-lg hover:bg-surface disabled:opacity-30" aria-label="Halaman sebelumnya">

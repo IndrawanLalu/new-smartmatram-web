@@ -67,11 +67,22 @@ export function lembarJtm(wb: ExcelJS.Workbook, baris: BarisJtm[], nama = "Inspe
     set(16, d.verified_note ?? d.catatan ?? "", { align: "left" });
   });
 
+  // Total = realisasi Rekap Kinerja: menunggu persetujuan + disetujui, dikirim
+  // dalam periode. Baris lain (masih berjalan, dibatalkan, dikirim di luar
+  // periode) tetap ditulis, tapi tidak ikut dijumlah.
   const rTotal = baris.length + 2;
-  mergeSet(ws, rTotal, 1, rTotal, 11, "Total", { bold: true, size: 9, bgColor: CLR_HEADER, align: "right" });
+  const dihitung = baris.filter((d) => d.dihitung !== false);
+  const totalKm = (rows: BarisJtm[]) => Math.round(rows.reduce((a, d) => a + d.panjang_km, 0) * 1000) / 1000;
+  mergeSet(ws, rTotal, 1, rTotal, 11, "Total realisasi (sama dengan Rekap Kinerja)", { bold: true, size: 9, bgColor: CLR_HEADER, align: "right" });
   const c = ws.getCell(rTotal, 12);
-  c.value = Math.round(baris.reduce((a, d) => a + d.panjang_km, 0) * 1000) / 1000;
+  c.value = totalKm(dihitung);
   styleCell(c, { bold: true, size: 9, bgColor: CLR_HEADER });
+  if (dihitung.length < baris.length) {
+    mergeSet(ws, rTotal + 1, 1, rTotal + 1, 16,
+      `${baris.length - dihitung.length} baris tidak dihitung (${totalKm(baris.filter((d) => d.dihitung === false)).toString().replace(".", ",")} km): ` +
+        "masih berjalan, dibatalkan, atau dikirim di luar periode.",
+      { size: 9, align: "left", fontColor: "5D6D7E" });
+  }
 
   ws.views = [{ state: "frozen", xSplit: 2, ySplit: 1 }];
 }
