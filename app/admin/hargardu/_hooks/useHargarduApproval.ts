@@ -36,6 +36,15 @@ export interface PemeliharaanMenunggu {
   wo_tgl?: string | null;
 }
 
+/** Jawaban `setujui_pemeliharaan_banyak`. */
+export interface HasilSetujuiBanyak {
+  disetujui: number;
+  dilewati: { gardu: string; sebab: string }[];
+}
+
+/** Yang boleh memutuskan — sama dengan `wajib_boleh_ulp` di database. */
+export const bolehPutuskan = (role: string) => role === "UP3" || role === "admin";
+
 const BLN_WO = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
 /**
@@ -377,6 +386,18 @@ export function useHargarduApproval(user: CurrentUser) {
     rpc(id, "putuskan_pemeliharaan", { p_id: id, p_setuju: setuju, p_nama: oleh, p_catatan: catatan ?? null }, id);
 
   /**
+   * Setujui banyak sekaligus (scripts/hargardu-setujui-banyak.sql). Yang masih
+   * punya koreksi master menunggu dilewati server. Banyak baris berubah status
+   * → muat ulang daftar, bukan tambal satu-satu.
+   */
+  const setujuiBanyak = async (ids: string[]): Promise<HasilSetujuiBanyak> => {
+    const { data, error: e } = await supabaseBrowser.rpc("setujui_pemeliharaan_banyak", { p_id: ids, p_nama: oleh });
+    if (e) throw new Error(e.message);
+    muat();
+    return data as HasilSetujuiBanyak;
+  };
+
+  /**
    * BUKAN penolakan. Menolak = "ulangi"; membatalkan = "jangan diulang" (salah
    * gardu, uji coba). Kalau pemeliharaan ini yang dulu mengonfirmasi master
    * gardunya, penandanya ikut dicabut oleh fungsi database.
@@ -395,7 +416,7 @@ export function useHargarduApproval(user: CurrentUser) {
   return {
     semua, baris, hitung, jumlahUsulan, loading, galat, memproses,
     ulp, setUlp, daftarUlp, bulan, setBulan, tahun, setTahun, daftarTahun, cari, setCari, status, setStatus, terpotong,
-    muat, putuskan, batalkan, putuskanUsulan,
+    muat, putuskan, setujuiBanyak, batalkan, putuskanUsulan,
   };
 }
 

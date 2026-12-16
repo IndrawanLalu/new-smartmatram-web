@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Download, LayoutDashboard, ListChecks, Loader2, SlidersHorizontal, TriangleAlert, Wrench } from "lucide-react";
 import { useCurrentUser } from "@/app/admin/_context/UserContext";
 import { CHIP, CHIP_ON } from "@/app/admin/_ui";
-import { useHargarduApproval, STATUS_HARGARDU, BATAS_CARI } from "./_hooks/useHargarduApproval";
+import { useHargarduApproval, STATUS_HARGARDU, BATAS_CARI, bolehPutuskan, type PemeliharaanMenunggu } from "./_hooks/useHargarduApproval";
 import TabelHargardu from "./_components/TabelHargardu";
 import DetailPemeliharaanModal from "./_components/DetailPemeliharaanModal";
 import DashboardHargardu from "./_components/DashboardHargardu";
 import PerluPerbaikan from "./_components/PerluPerbaikan";
 import PengaturanItem from "./_components/PengaturanItem";
 import WoPemeliharaan from "./_components/WoPemeliharaan";
+import SetujuiBanyak from "./_components/SetujuiBanyak";
 import IsiKepala from "@/app/admin/_kit/IsiKepala";
 import TabPil from "@/app/admin/_kit/TabPil";
 import IsiTopbar from "@/app/admin/_kit/IsiTopbar";
@@ -27,6 +28,9 @@ import type { AwalGardu } from "@/app/admin/_components/SusunWoGardu";
  * butir 7): Daftar → Dashboard → Perlu Perbaikan → WO Pemeliharaan → Pengaturan. Persetujuan
  * bukan tab lagi, melainkan chip status di daftar; keputusannya di modal.
  */
+
+/** Bisa disetujui sekaligus: menunggu persetujuan, tanpa koreksi master menunggu. */
+const bisaSetujuiSekaligus = (d: PemeliharaanMenunggu) => d.status === "Selesai" && d.usulan_menunggu === 0;
 
 const TABS = [
   { key: "daftar", label: "Daftar Pemeliharaan", icon: ListChecks, hanyaUp3: false },
@@ -54,6 +58,17 @@ export default function HargarduPage() {
   const [idDetail, setIdDetail] = useState<string | null>(null);
   const [mengunduh, setMengunduh] = useState(false);
   const o = useHargarduApproval(user);
+  const [pilih, setPilih] = useState<Set<string>>(new Set());
+  // Setujui sekaligus: hanya UP3/admin (wajib_boleh_ulp), di saringan Menunggu persetujuan.
+  const bolehPutus = bolehPutuskan(user.role);
+  const modePilih = bolehPutus && o.status === "Menunggu persetujuan" && !o.loading && !o.galat;
+  const dipilih = modePilih ? o.baris.filter((d) => pilih.has(d.id) && bisaSetujuiSekaligus(d)) : [];
+  const ubahPilih = (ids: string[], aktif: boolean) =>
+    setPilih((p) => {
+      const b = new Set(p);
+      for (const id of ids) if (aktif) b.add(id); else b.delete(id);
+      return b;
+    });
 
   // Tautan dari riwayat Master Gardu: ?gardu=KODE&detail=ID → cari gardu itu
   // (seluruh riwayat) lalu buka rinciannya begitu barisnya termuat.
@@ -168,7 +183,22 @@ export default function HargarduPage() {
               </div>
             </div>
           ) : (
-            <TabelHargardu baris={o.baris} loading={o.loading} onDetail={(d) => setIdDetail(d.id)} />
+            <>
+              {modePilih && o.baris.length > 0 && (
+                <SetujuiBanyak
+                  jumlah={dipilih.length}
+                  lewatDetail={o.baris.filter((d) => d.status === "Selesai" && d.usulan_menunggu > 0).length}
+                  onBatalPilih={() => setPilih(new Set())}
+                  onSetujui={() => o.setujuiBanyak(dipilih.map((d) => d.id))}
+                />
+              )}
+              <TabelHargardu
+                baris={o.baris}
+                loading={o.loading}
+                onDetail={(d) => setIdDetail(d.id)}
+                pilihan={modePilih ? { aktif: pilih, bisa: bisaSetujuiSekaligus, ubah: ubahPilih } : undefined}
+              />
+            </>
           )}
           </>
           )}
@@ -180,6 +210,7 @@ export default function HargarduPage() {
           key={detail.id}
           d={detail}
           memproses={o.memproses}
+          bolehPutus={bolehPutus}
           onTutup={() => setIdDetail(null)}
           putuskan={o.putuskan}
           batalkan={o.batalkan}

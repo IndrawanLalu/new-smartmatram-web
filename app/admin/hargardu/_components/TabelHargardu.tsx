@@ -48,17 +48,27 @@ export function rentangKerja(padam: string | null, selesai: string | null) {
   return `${tgl(padam)} – ${tgl(selesai)}`;
 }
 
+/** Pilih banyak untuk Setujui sekaligus; tidak diberikan = tanpa kotak centang. */
+interface Pilihan {
+  aktif: Set<string>;
+  bisa: (d: PemeliharaanMenunggu) => boolean;
+  ubah: (ids: string[], pilih: boolean) => void;
+}
+
 interface Props {
   baris: PemeliharaanMenunggu[];
   loading: boolean;
   onDetail: (d: PemeliharaanMenunggu) => void;
+  pilihan?: Pilihan;
 }
 
-export default function TabelHargardu({ baris, loading, onDetail }: Props) {
+export default function TabelHargardu({ baris, loading, onDetail, pilihan }: Props) {
   const [halaman, setHalaman] = useState(1);
   const total = Math.max(1, Math.ceil(baris.length / PAGE_SIZE));
   const hal = Math.min(halaman, total);
   const tampil = baris.slice((hal - 1) * PAGE_SIZE, hal * PAGE_SIZE);
+  const bisaDiHal = pilihan ? tampil.filter(pilihan.bisa).map((d) => d.id) : [];
+  const semuaHal = bisaDiHal.length > 0 && bisaDiHal.every((id) => pilihan?.aktif.has(id));
 
   if (loading) {
     return (
@@ -86,6 +96,18 @@ export default function TabelHargardu({ baris, loading, onDetail }: Props) {
         <table className="w-full border-collapse text-sm">
           <thead className="kepala-kit bg-surface">
             <tr>
+              {pilihan && (
+                <th className={`${TH} w-8`}>
+                  <input
+                    type="checkbox"
+                    checked={semuaHal}
+                    disabled={bisaDiHal.length === 0}
+                    onChange={() => pilihan.ubah(bisaDiHal, !semuaHal)}
+                    className="accent-navy-600"
+                    aria-label="Pilih semua di halaman ini yang bisa disetujui sekaligus"
+                  />
+                </th>
+              )}
               <th className={TH}><IkonKolom teks="Gardu" />Gardu</th>
               <th className={TH}><IkonKolom teks="Penyulang" />Penyulang</th>
               <th className={TH}><IkonKolom teks="WO" />WO</th>
@@ -103,7 +125,27 @@ export default function TabelHargardu({ baris, loading, onDetail }: Props) {
               // Nama tim login lebih dulu; regu terketik hanya untuk catatan versi HP lama.
               const regu = d.petugas_nama || [...(d.regu_1 ?? []), ...(d.regu_2 ?? [])].join(", ");
               return (
-                <tr key={d.id} onClick={() => onDetail(d)} className="cursor-pointer hover:bg-navy-50/60 transition-colors">
+                <tr
+                  key={d.id}
+                  onClick={() => onDetail(d)}
+                  className={`cursor-pointer transition-colors ${pilihan?.aktif.has(d.id) ? "bg-navy-50/70" : "hover:bg-navy-50/60"}`}
+                >
+                  {pilihan && (
+                    // Klik kotak tidak membuka detail.
+                    <td className={TD} onClick={(e) => e.stopPropagation()}>
+                      {pilihan.bisa(d) ? (
+                        <input
+                          type="checkbox"
+                          checked={pilihan.aktif.has(d.id)}
+                          onChange={(e) => pilihan.ubah([d.id], e.target.checked)}
+                          className="accent-navy-600"
+                          aria-label={`Pilih ${d.gardu_kode}`}
+                        />
+                      ) : d.usulan_menunggu > 0 ? (
+                        <span title="Ada koreksi master menunggu — setujui lewat detail" className="text-[10px] text-ink-muted">detail</span>
+                      ) : null}
+                    </td>
+                  )}
                   <td className={TD}>
                     <p className="font-semibold text-ink">{d.gardu_kode}</p>
                     <p className="text-[11px] text-ink-muted truncate max-w-48">{d.gardu_nama ?? "—"} · {d.ulp}</p>

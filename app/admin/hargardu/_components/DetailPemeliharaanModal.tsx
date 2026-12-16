@@ -23,13 +23,15 @@ import DetailPemeliharaan from "./DetailPemeliharaan";
 interface Props {
   d: PemeliharaanMenunggu;
   memproses: string | null;
+  /** UP3/admin (wajib_boleh_ulp di database); peran lain hanya melihat. */
+  bolehPutus: boolean;
   onTutup: () => void;
   putuskan: (id: string, setuju: boolean, catatan?: string) => Promise<void>;
   batalkan: (id: string, alasan: string) => Promise<void>;
   putuskanUsulan: (idPekerjaan: string, idUsulan: string, setuju: boolean, alasan?: string) => Promise<void>;
 }
 
-export default function DetailPemeliharaanModal({ d, memproses, onTutup, putuskan, batalkan, putuskanUsulan }: Props) {
+export default function DetailPemeliharaanModal({ d, memproses, bolehPutus, onTutup, putuskan, batalkan, putuskanUsulan }: Props) {
   const toast = useToast();
   const [dialog, setDialog] = useState<"kembalikan" | "batalkan" | null>(null);
   const status = statusTampil(d.status);
@@ -46,7 +48,7 @@ export default function DetailPemeliharaanModal({ d, memproses, onTutup, putuska
     }
   };
 
-  const menunggu = d.status === "Selesai";
+  const menunggu = d.status === "Selesai" && bolehPutus;
   const bisaBatal = d.status !== "Diverifikasi" && d.status !== "Dibatalkan";
 
   const footer = (
