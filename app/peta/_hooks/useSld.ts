@@ -121,7 +121,9 @@ export function useSld(unit: string | null, aktif = true) {
               .from("peta_tiang")
               .select("id,kode,lat,lng,penanda,induk_id,pasangan_portal_dari,gardu_di_tiang,nama_peralatan")
               .eq("jaringan", "jtm")
-              .eq("induk_kelompok", penyulang),
+              .eq("induk_kelompok", penyulang)
+              // Urutan tetap — tanpa ini halaman 1000-an bisa dobel/terlewat (fetchAllRows).
+              .order("id"),
           ),
           bacaMilikPenanda(),
         ]);

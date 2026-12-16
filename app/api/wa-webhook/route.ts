@@ -70,7 +70,11 @@ export async function POST(req: NextRequest) {
           ? await handleCommand(text)
           : (await tanya(pertanyaan!, { dari: pengirim, grup: isGroup ? from : null, nama: payload.pushName ?? null }, true)).balasan;
       if (typeof reply === "string") await gatewaySend({ to: from, text: reply, replyTo: payload.messageId });
-      else if (reply) await gatewaySend({ to: from, mediaUrl: reply.mediaUrl, caption: reply.caption, replyTo: payload.messageId });
+      else if (reply) {
+        await gatewaySend({
+          to: from, mediaUrl: reply.mediaUrl, caption: reply.caption, fileName: reply.fileName, mimetype: reply.mimetype, replyTo: payload.messageId,
+        });
+      }
       if (isLaporan && !isGroup) {
         const prediksi = await prediksiDariLaporan(text);
         if (prediksi) await gatewaySend({ to: from, text: prediksi, replyTo: payload.messageId });

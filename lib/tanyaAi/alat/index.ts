@@ -6,12 +6,13 @@ import { temuanTerbuka } from "./temuan";
 import { dataGardu } from "./gardu";
 import { cariStandar } from "./standar";
 import { gambarLaporan } from "./gambar";
+import { sldPenyulang } from "./sld";
 
 /** Semua alat Tanya AI. Alat baru: satu berkas di folder ini + daftarkan di sini. */
 export const ALAT: Alat[] = [
   rekapKinerja, realisasiHarian, performaYantek,
   statistikGangguan, topPenyulang, gangguanTerkini, gangguanPelanggan, risikoBesok,
-  temuanTerbuka, dataGardu, cariStandar, gambarLaporan,
+  temuanTerbuka, dataGardu, cariStandar, gambarLaporan, sldPenyulang,
 ];
 
 export const alatMenurutNama = new Map(ALAT.map((a) => [a.nama, a]));

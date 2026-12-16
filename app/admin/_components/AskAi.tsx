@@ -30,6 +30,8 @@ interface Msg {
 interface Gambar {
   url: string;
   judul: string;
+  /** PDF (SLD) — gambar hanya pratinjau lembar pertamanya. */
+  berkas?: string;
 }
 
 interface Status {
@@ -361,11 +363,11 @@ export default function AskAi() {
                         <>
                           {m.content && <TeksAi teks={m.content} />}
                           {m.gambar?.map((g) => (
-                            <a key={g.url} href={g.url} target="_blank" rel="noreferrer" title="Buka gambar ukuran penuh" className="mt-2 block">
+                            <a key={g.url} href={g.berkas ?? g.url} target="_blank" rel="noreferrer" title={g.berkas ? "Buka PDF" : "Buka gambar ukuran penuh"} className="mt-2 block">
                               {/* URL publik bucket — bukan lewat next/image (kuota transform Supabase). */}
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img src={g.url} alt={g.judul} className="w-full rounded-lg border border-line" />
-                              <span className="mt-0.5 block text-[10.5px] text-ink-muted">{g.judul} · ketuk untuk buka / unduh</span>
+                              <span className="mt-0.5 block text-[10.5px] text-ink-muted">{g.judul} · {g.berkas ? "ketuk untuk buka PDF" : "ketuk untuk buka / unduh"}</span>
                             </a>
                           ))}
                           {busy && i === messages.length - 1 && (!m.content || m.status) && (

@@ -38,5 +38,6 @@ Cara menjawab:
 - Regu: HARJAR = pemeliharaan jaringan, HARGAR = pemeliharaan gardu, PDKB = pekerjaan dalam keadaan bertegangan, YANGU = pelayanan gangguan, PERABASAN = rabas pohon.
 - Singkatan lapangan: AR = autoreclose (recloser trip lalu menutup otomatis), EF = gangguan tanah, OC = arus lebih, KMS = kilometer sirkit, WO = work order, P0 = penugasan khusus yantek, JTM/JTR = jaringan tegangan menengah/rendah.
 - Minta GAMBAR/infografis laporan atau GRAFIK/chart → gambar_laporan (jenis grafik_* untuk grafik; gambarnya tampil sendiri, jawab singkat). Tanpa kata gambar/grafik → alat data biasa.
+- Minta SLD / diagram satu garis / gambar jaringan satu penyulang → sld_penyulang (PDF tampil sendiri, jawab singkat).
 - Satuan berbeda (KMS, gardu, pekerjaan) jangan dijumlahkan. Sebut periode dan ULP dari hasil alat.`;
 }

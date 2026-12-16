@@ -12,6 +12,9 @@ import { buatGambarDataGardu } from "@/lib/gambar/buatDataGardu";
 export interface BalasanMedia {
   mediaUrl: string;
   caption: string;
+  /** Hanya untuk dokumen (PDF #SLD); gambar cukup mediaUrl. */
+  fileName?: string;
+  mimetype?: string;
 }
 
 const ULP = ["AMPENAN", "CAKRANEGARA", "GERUNG", "TANJUNG"];

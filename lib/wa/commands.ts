@@ -4,10 +4,12 @@
  * Logika command dipertahankan sama: #gardu, #beban, #overload, #inspeksi urgent, #rekap, #help.
  * #DATA (21 Okt 2026) membalas GAMBAR kartu gardu — lib/wa/dataGardu.ts.
  * #LM (12 Des 2026) membalas GAMBAR Realisasi LM Mingguan — lib/wa/lmMingguan.ts.
+ * #SLD (16 Des 2026) membalas PDF SLD A3 bergambar peta — lib/wa/sld.ts.
  */
 
 import { cmdData, type BalasanMedia } from "./dataGardu";
 import { cmdLm } from "./lmMingguan";
+import { cmdSld } from "./sld";
 
 const SMART_MATARAM_URL = process.env.SMART_MATARAM_URL || "http://localhost:3000";
 const AGENT_SECRET = process.env.AGENT_SECRET || "";
@@ -81,6 +83,7 @@ function cmdHelp() {
     "⚡ *#beban <kode>*\nData pengukuran terakhir gardu\n» #beban AM005\n\n" +
     "🖼️ *#DATA <kode>*\nKartu gambar gardu: beban puncak, per jurusan, tegangan ujung, pemeliharaan\n» #DATA AM001\n\n" +
     "📊 *#LM <ULP>*\nGambar Realisasi LM Mingguan bulan ini\n» #LM AMPENAN · #LM UP3\n\n" +
+    "🗺️ *#SLD <penyulang>*\nPDF SLD A3 bergambar peta\n» #SLD BATU DAWA · #SLD PAGUTAN CITRA\n\n" +
     "🔴 *#overload*\nGardu overload (≥80%) & suhu tinggi\n\n" +
     "🚨 *#inspeksi urgent*\nTemuan urgent yang belum selesai\n\n" +
     "📊 *#rekap*\nRingkasan data hari ini\n\n" +
@@ -181,6 +184,7 @@ export async function handleCommand(text: string): Promise<string | BalasanMedia
   if (lower.startsWith("beban")) return cmdBeban(args);
   if (lower === "data" || lower.startsWith("data ")) return cmdData(args);
   if (lower === "lm" || lower.startsWith("lm ")) return cmdLm(args);
+  if (lower === "sld" || lower.startsWith("sld ")) return cmdSld(args);
   if (lower === "overload" || lower === "gardu overload" || lower === "anomali") return cmdOverload();
   if (lower.startsWith("inspeksi urgent") || lower === "urgent") return cmdInspeksiUrgent();
   if (lower === "rekap" || lower === "summary" || lower === "laporan") return cmdRekap();

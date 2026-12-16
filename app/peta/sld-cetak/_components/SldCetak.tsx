@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Download, Loader2 } from "lucide-react";
 import { useCurrentUser } from "@/app/admin/_context/UserContext";
 import { canSeeAllUnits } from "@/lib/roles";
 import { susunDokumen } from "@/lib/sldCetak/susunLembar";
@@ -10,7 +10,8 @@ import { useSld } from "../../_hooks/useSld";
 import { usePenandaJtm } from "../../_hooks/usePenandaJtm";
 import { PILIHAN_LATAR, type Latar } from "../../_hooks/useLatarPeta";
 import { useSectionSld } from "../_hooks/useSectionSld";
-import LembarSvg from "./LembarSvg";
+import Lembar, { VIEWBOX } from "@/lib/sldCetak/gambar/Lembar";
+import { alatWeb } from "./alatWeb";
 
 /**
  * Pratinjau web SLD bergambar peta (A3) — sebelum dijadikan PDF. Data dan
@@ -43,6 +44,7 @@ export default function SldCetak({ awal }: { awal: string | null }) {
     [g, gardu, penanda, section],
   );
   const utama = dok?.lembar[0].panel[0];
+  const alat = alatWeb(latar);
   const tarik = utama?.label.filter((l) => l.tarik).length ?? 0;
 
   return (
@@ -74,6 +76,14 @@ export default function SldCetak({ awal }: { awal: string | null }) {
             </button>
           ))}
         </div>
+        {dok && (
+          <a
+            href={`/api/sld-pdf?penyulang=${encodeURIComponent(penyulang)}&latar=${latar}`}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B3A86] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#071F4E]"
+          >
+            <Download size={14} /> Unduh PDF
+          </a>
+        )}
         {dok && utama && (
           <p className="text-xs text-ink-soft ml-auto">
             {utama.simbol.length} simbol · {utama.label.length - tarik} label menempel · {tarik} ditarik ·{" "}
@@ -91,7 +101,9 @@ export default function SldCetak({ awal }: { awal: string | null }) {
         {dok && (
           <div className="mx-auto space-y-6" style={{ width: `${perbesar * 100}%`, maxWidth: perbesar === 1 ? 1400 : undefined }}>
             {dok.lembar.map((l, i) => (
-              <LembarSvg key={i} dok={dok} lembar={l} nomor={i + 1} ulp={ulp ?? "-"} latar={latar} penanda={penanda} />
+              <svg key={i} viewBox={VIEWBOX} className="w-full h-auto bg-white shadow-md">
+                <Lembar a={alat} dok={dok} lembar={l} nomor={i + 1} ulp={ulp ?? "-"} latar={latar} penanda={penanda} />
+              </svg>
             ))}
           </div>
         )}

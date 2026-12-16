@@ -30,6 +30,8 @@ export interface KonteksAlat {
 export interface GambarAi {
   url: string;
   judul: string;
+  /** Berkas yang dibuka saat gambar diketuk (mis. PDF SLD) — gambar jadi pratinjaunya. Tanpa ini: gambarnya sendiri. */
+  berkas?: string;
 }
 
 /** Skema parameter gaya OpenAI (JSON Schema). */

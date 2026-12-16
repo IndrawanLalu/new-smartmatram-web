@@ -10,7 +10,6 @@ import { kelompok, tataLabel, type Butir, type Letak } from "./tataLabel";
  *   Lembar 1      : seluruh penyulang. Label gardu ditata; yang tetap tidak
  *                   muat masuk wilayah "Detail n" (kotak putus-putus).
  *   Lembar Detail : perbesaran tiap wilayah, 1–4 panel per lembar.
- *   Lembar Tabel  : semua gardu (kode, nama, kVA, seksi, detail).
  */
 
 export const A3 = { w: 420, h: 297 };
@@ -19,6 +18,8 @@ const KEPALA = 26;
 const KAKI = 21;
 const KOTAK_PETA: Kotak = { x: TEPI, y: KEPALA, w: A3.w - 2 * TEPI, h: A3.h - KEPALA - KAKI };
 
+/** Zoom ubin tertinggi: citra Esri di NTB belum ada di zoom 19 ("Map data not yet available"). */
+const ZOOM_UBIN_MAKS = 18;
 /** Panel Detail minimal sekian kali lebih besar dari lembar utama. */
 const PERBESAR_MIN = 2.5;
 const HURUF_GARDU = 2.1; // mm
@@ -79,19 +80,10 @@ export interface PanelSld {
   tidakMuat: number;
 }
 
-export interface BarisGardu {
-  kode: string;
-  nama: string | null;
-  kva: number | null;
-  seksi: string;
-  detail: number | null;
-}
-
 export interface Lembar {
-  jenis: "utama" | "detail" | "tabel";
+  jenis: "utama" | "detail";
   judul: string;
   panel: PanelSld[];
-  baris: BarisGardu[];
 }
 
 export interface DokumenSld {
@@ -192,7 +184,7 @@ function gambarPanel(
   });
   return {
     panel: {
-      kotak: p.kotak, judul, meterPerMm: p.meterPerMm, ubin: ubinPanel(p), garis,
+      kotak: p.kotak, judul, meterPerMm: p.meterPerMm, ubin: ubinPanel(p, 6, ZOOM_UBIN_MAKS), garis,
       simbol: tampak.map((it) => ({ id: it.id, x: xy.get(it.id)![0], y: xy.get(it.id)![1], jenis: it.jenis, penanda: it.penanda })),
       label, detail: [], tidakMuat: 0,
     },
@@ -241,8 +233,6 @@ export function susunDokumen(
       wilayah.push(pas(its, wilayah.length));
     }
   }
-  const detailDari = new Map<string, number>();
-  anggota.forEach((its, i) => its.forEach((it) => detailDari.set(it.id, i + 1)));
   // Panel sesudah jumlahnya pasti: 1 Detail = selembar penuh, 2 = berdampingan,
   // 3+ = 2 × 2 (ukuran yang dipakai saat menggabung tadi).
   const kotakAkhir = (i: number): Kotak =>
@@ -270,34 +260,24 @@ export function susunDokumen(
     }
   }
 
-  const lembar: Lembar[] = [{ jenis: "utama", judul: `SLD Penyulang ${g.penyulang}`, panel: [utama.panel], baris: [] }];
+  const lembar: Lembar[] = [{ jenis: "utama", judul: `SLD Penyulang ${g.penyulang}`, panel: [utama.panel] }];
 
   // Panel Detail: 4 per lembar (2 × 2).
   wilayah.forEach((pd, i) => {
-    if (i % 4 === 0) lembar.push({ jenis: "detail", judul: `SLD Penyulang ${g.penyulang} — Detail`, panel: [], baris: [] });
+    if (i % 4 === 0) lembar.push({ jenis: "detail", judul: `SLD Penyulang ${g.penyulang} — Detail`, panel: [] });
     const d = gambarPanel(pd, items, garis, `Detail ${i + 1}`);
     d.panel.tidakMuat = d.gagal.length;
     lembar[lembar.length - 1].panel.push(d.panel);
   });
 
-  // Tabel gardu, urut seksi lalu kode; 3 kolom × 40 baris per lembar.
-  const baris: BarisGardu[] = items
-    .filter((it) => it.jenis === "gardu")
-    .map((it) => {
-      const kode = it.teks.split(" · ")[0];
-      const info = gardu.get(kode.toUpperCase());
-      return { kode, nama: info?.nama ?? null, kva: info?.daya ?? null, seksi: namaSeksi[it.seksi] ?? "-", detail: detailDari.get(it.id) ?? null };
-    })
-    .sort((a, b) => namaSeksi.indexOf(a.seksi) - namaSeksi.indexOf(b.seksi) || a.kode.localeCompare(b.kode));
-  for (let i = 0; i < baris.length; i += 120) {
-    lembar.push({ jenis: "tabel", judul: `SLD Penyulang ${g.penyulang} — Daftar Gardu`, panel: [], baris: baris.slice(i, i + 120) });
-  }
+  // Ringkasan di kepala lembar: gardu di jaringan + total kVA Master.
+  const kodeGardu = items.filter((it) => it.jenis === "gardu").map((it) => it.teks.split(" · ")[0]);
 
   return {
     penyulang: g.penyulang,
     km: g.km,
-    jumlahGardu: baris.length,
-    totalKva: baris.reduce((s, b) => s + (b.kva ?? 0), 0),
+    jumlahGardu: kodeGardu.length,
+    totalKva: kodeGardu.reduce((n, k) => n + (gardu.get(k.toUpperCase())?.daya ?? 0), 0),
     seksi: namaSeksi,
     lembar,
   };

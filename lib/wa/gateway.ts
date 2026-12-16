@@ -31,6 +31,9 @@ export interface GatewaySendPayload {
   text?: string;
   mediaUrl?: string;
   caption?: string;
+  /** Media dokumen (mis. PDF): nama berkas & jenisnya di WA. */
+  fileName?: string;
+  mimetype?: string;
   replyTo?: string;
 }
 

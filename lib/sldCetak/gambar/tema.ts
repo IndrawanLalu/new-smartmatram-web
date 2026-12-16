@@ -1,6 +1,6 @@
 import { C } from "@/lib/gambar/gaya";
-import { WARNA_SECTION } from "../../_lib/warnaSld";
-import type { Latar } from "../../_hooks/useLatarPeta";
+import { WARNA_SECTION } from "@/app/peta/_lib/warnaSld";
+import type { Latar } from "@/app/peta/_hooks/useLatarPeta";
 
 /**
  * Tema SLD cetak = tema Gambar Laporan (`lib/gambar/gaya.ts`: navy, aksen
@@ -37,12 +37,17 @@ export const urlUbin = (l: Latar, z: number, x: number, y: number) =>
     ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`
     : `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
+/** Latar yang memakai ubin peta. */
+export const pakaiUbin = (l: Latar) => l === "pudar" || l === "jalan" || l === "citra";
+
 /**
  * "Peta jalan pudar" = filter yang sama dengan /peta
- * (grayscale(1) invert(1) brightness(0.55) contrast(0.9)), ditulis sebagai satu
- * feColorMatrix supaya ikut juga di PDF: v = 0,545 − 0,495 × luminans.
+ * (grayscale(1) invert(1) brightness(0.55) contrast(0.9)):
+ * v = 0,05 + 0,495 × (1 − luminans). Web: feColorMatrix; PDF: ubin diolah
+ * dengan angka yang sama di server (`PUDAR`).
  */
-const L = [0.2126, 0.7152, 0.0722].map((k) => (-0.495 * k).toFixed(5)).join(" ");
+export const PUDAR = { kali: 0.495, tambah: 0.05 };
+const L = [0.2126, 0.7152, 0.0722].map((k) => (-PUDAR.kali * k).toFixed(5)).join(" ");
 export const MATRIKS_PUDAR = `${L} 0 0.545  ${L} 0 0.545  ${L} 0 0.545  0 0 0 1 0`;
 
 /** Huruf Gambar Laporan, dari public/gambar-laporan. */
