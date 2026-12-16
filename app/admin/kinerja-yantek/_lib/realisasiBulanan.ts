@@ -106,15 +106,18 @@ export function teksWaBulanan(
   ulps: string[],
   /** Baris miring di bawah judul, mis. "Data s.d. Rabu, 7 Oktober 2026 pukul 18.00 WITA". */
   keterangan?: string,
+  /** Baris miring penjelas angka di kaki pesan. */
+  catatanKaki = "Per hari = total ÷ jumlah hari yang ada realisasinya. ⭐ rata-rata per hari tertinggi. Termasuk yang belum disetujui.",
 ) {
   const baris: string[] = [`*REKAP KINERJA SMART UP3 MATARAM ${periode.toUpperCase()}*`];
   if (keterangan) baris.push(`_${keterangan}_`);
   baris.push("");
   const nihil: string[] = [];
+  const ada = (s: SelBulanan | undefined) => !!s && (s.hari > 0 || s.total > 0);
 
   for (const m of meta) {
     const perUlp = rekap[m.kunci];
-    if (!ulps.some((u) => (perUlp?.[u]?.hari ?? 0) > 0)) {
+    if (!ulps.some((u) => ada(perUlp?.[u]))) {
       nihil.push(m.jenis);
       continue;
     }
@@ -123,8 +126,8 @@ export function teksWaBulanan(
     for (const u of ulps) {
       const s = perUlp?.[u];
       baris.push(
-        s && s.hari > 0
-          ? `- ${namaUlp(u)} : ${angkaId(s.total, m.desimal)} | ${rataId(s.rata, m.desimal)} per hari${juara === u ? " ⭐" : ""}`
+        s && ada(s)
+          ? `- ${namaUlp(u)} : ${angkaId(s.total, m.desimal)}${s.hari > 0 ? ` | ${rataId(s.rata, m.desimal)} per hari` : ""}${juara === u ? " ⭐" : ""}`
           : `- ${namaUlp(u)} : -`,
       );
     }
@@ -132,11 +135,41 @@ export function teksWaBulanan(
   }
 
   if (nihil.length) baris.push(`_Nihil di semua ULP:_ ${nihil.join(", ")}`, "");
-  baris.push(
-    "_Per hari = total ÷ jumlah hari yang ada realisasinya. ⭐ rata-rata per hari tertinggi. Termasuk yang belum disetujui._",
-    "_SMART MATARAM — PLN UP3 Mataram_",
-  );
+  baris.push(`_${catatanKaki}_`, "_SMART MATARAM — PLN UP3 Mataram_");
   return baris.join("\n");
+}
+
+/**
+ * Ganti total tiap sel dengan Realisasi Rekap Kinerja (`rekap_kinerja`), supaya
+ * angka WA sama dengan kolom Realisasi di layar. Hari kerja tetap dari
+ * `realisasi_bulanan`; rata-rata = realisasi ÷ hari itu.
+ * `realisasi`: ulp → kunci → angka (null/tidak ada = nihil).
+ */
+export function ikutRekapKinerja(
+  rekap: RekapBulanan,
+  realisasi: Record<string, Record<string, number>>,
+  meta: MetaJenis[],
+): RekapBulanan {
+  const hasil: RekapBulanan = {};
+  for (const m of meta) {
+    const perUlp: Record<string, SelBulanan> = {};
+    for (const [ulp, angka] of Object.entries(realisasi)) {
+      const harian = rekap[m.kunci]?.[ulp];
+      const total = angka[m.kunci] ?? 0;
+      const hari = harian?.hari ?? 0;
+      perUlp[ulp] = {
+        total,
+        setuju: 0,
+        hari,
+        rata: hari ? total / hari : 0,
+        luar: 0,
+        ujung: 0,
+        harian: harian?.harian ?? [],
+      };
+    }
+    hasil[m.kunci] = perUlp;
+  }
+  return hasil;
 }
 
 /** Bulan & tahun berjalan dalam WITA. */

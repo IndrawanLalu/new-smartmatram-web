@@ -207,7 +207,8 @@ export default function CetakWoModal({ user, ulpAwal, onTutup, onBerubah }: Prop
         <p className="text-[11px] text-ink-soft leading-relaxed">
           Angka = kolom <b>WO terbit</b> Rekap Kinerja bulan itu. ULP yang belum menyusun WO di aplikasi memakai
           <b> Tempel dari Excel</b>: pekerjaan yang punya modul langsung menjadi WO modulnya dan tampil di HP regu, yang
-          belum punya modul tersimpan untuk surat dan rekap. Kisi harian lampiran dibagi rata ke hari efektif (tanpa Sabtu,
+          belum punya modul tersimpan untuk surat dan rekap. WO <b>Inspeksi Gardu</b> tidak bisa ditempel — susun di menu
+          Inspeksi Gardu supaya tampil di HP regu. Kisi harian lampiran dibagi rata ke hari efektif (tanpa Sabtu,
           Minggu, dan hari libur). Sakelar <b>WO / SLA</b>: SLA = volume sesuai SLA kontrak (mis. rintis JTM yang segmennya
           baru lahir dari penitikan) — surat menulis &quot;SESUAI SLA&quot;, lampirannya tanpa daftar objek, dan WO terbit
           Rekap Kinerja ikut.

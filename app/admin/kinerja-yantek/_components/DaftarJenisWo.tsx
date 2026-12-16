@@ -88,14 +88,17 @@ export default function DaftarJenisWo({ data, bolehUbah, onTempel, onHapus, onSl
                       ))}
                     </div>
                   )}
-                  {j.tempel && bolehUbah && (
+                  {/* Tempelan lama jenis yang kini tak bisa ditempel (Inspeksi Gardu) tetap bisa dihapus. */}
+                  {(j.tempel || ditempel) && bolehUbah && (
                     <div className="inline-flex gap-1">
-                      <button
-                        onClick={() => onTempel(j.kunci)}
-                        className="inline-flex items-center gap-1 h-7 px-2 rounded-lg border border-line text-xs text-ink-soft hover:bg-surface"
-                      >
-                        <ClipboardPaste size={12} /> {ditempel && !j.modul ? "Tempel ulang" : "Tempel dari Excel"}
-                      </button>
+                      {j.tempel && (
+                        <button
+                          onClick={() => onTempel(j.kunci)}
+                          className="inline-flex items-center gap-1 h-7 px-2 rounded-lg border border-line text-xs text-ink-soft hover:bg-surface"
+                        >
+                          <ClipboardPaste size={12} /> {ditempel && !j.modul ? "Tempel ulang" : "Tempel dari Excel"}
+                        </button>
+                      )}
                       {ditempel && (
                         <button
                           onClick={() => onHapus(j.kunci)}

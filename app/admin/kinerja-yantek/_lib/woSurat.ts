@@ -18,7 +18,11 @@ export interface JenisSurat {
   /** Dihitung dalam KMS (dibagi per km), bukan per objek. */
   km: boolean;
   format: FormatWo;
-  /** Bisa ditempel dari Excel. Semua, kecuali Optimasi (WO-nya dari hasil pengukuran). */
+  /**
+   * Bisa ditempel dari Excel. Semua, kecuali Optimasi (WO-nya dari hasil
+   * pengukuran) dan Inspeksi Gardu (16 Des 2026: tempelannya tidak sampai ke HP,
+   * jadi regu terpaksa lewat "di luar WO" — WO-nya disusun di menu Inspeksi Gardu).
+   */
   tempel: boolean;
   /** Tempelan masuk WO MODULNYA (tampil di HP) — bukan `wo_manual`. */
   modul: boolean;
@@ -37,8 +41,8 @@ export const JENIS_SURAT: JenisSurat[] = [
   { kunci: "jtm",           nama: "WO Inspeksi JTM Tier 1",       satuan: "Kms",       km: true,  format: "kms",    tempel: true,  modul: true,  kolomObjek: "Segment", penyulang: true },
   { kunci: "jtm2",          nama: "WO Inspeksi JTM Tier 2",       satuan: "Kms",       km: true,  format: "kms",    tempel: true,  modul: false, kolomObjek: "Segment", penyulang: true },
   { kunci: "jtr",           nama: "WO Inspeksi JTR",              satuan: "Kms",       km: true,  format: "kms",    tempel: true,  modul: true,  kolomObjek: "Gardu" },
-  { kunci: "igardu1",       nama: "WO Inspeksi Gardu Tier 1",     satuan: "Gardu",     km: false, format: "gardu",  tempel: true,  modul: false, kolomObjek: "Gardu" },
-  { kunci: "igardu2",       nama: "WO Inspeksi Gardu Tier 2",     satuan: "Gardu",     km: false, format: "gardu",  tempel: true,  modul: false, kolomObjek: "Gardu" },
+  { kunci: "igardu1",       nama: "WO Inspeksi Gardu Tier 1",     satuan: "Gardu",     km: false, format: "gardu",  tempel: false, modul: false, kolomObjek: "Gardu" },
+  { kunci: "igardu2",       nama: "WO Inspeksi Gardu Tier 2",     satuan: "Gardu",     km: false, format: "gardu",  tempel: false, modul: false, kolomObjek: "Gardu" },
   { kunci: "pengukuran",    nama: "WO Pengukuran Beban Gardu dan Tegangan Ujung", satuan: "Gardu", km: false, format: "gardu", tempel: true, modul: true, kolomObjek: "Gardu" },
 ];
 

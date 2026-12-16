@@ -166,7 +166,7 @@ export const META: Omit<BarisKinerja, "woTerbit" | "sla" | "realisasi" | "belumA
     satuan: "gardu",
     desimal: false,
     catatan:
-      "WO = WO Inspeksi Gardu yang disusun di aplikasi; bulan yang sudah ditempel Excel tetap memakai tempelan (dicentang per gardu). Realisasi = gardu WO yang kunjungannya sudah dikirim regu.",
+      "WO = WO Inspeksi Gardu yang disusun di aplikasi; tempelan Excel lama tetap dipakai di bulannya (WO Inspeksi Gardu kini tidak bisa ditempel). Realisasi = gardu WO yang kunjungannya sudah dikirim regu; gardu tempelan dihitung bila dicentang atau dikunjungi regu lewat HP di bulan itu.",
   },
   {
     kunci: "igardu2",
@@ -176,7 +176,7 @@ export const META: Omit<BarisKinerja, "woTerbit" | "sla" | "realisasi" | "belumA
     satuan: "gardu",
     desimal: false,
     catatan:
-      "WO = WO Inspeksi Gardu yang disusun di aplikasi; bulan yang sudah ditempel Excel tetap memakai tempelan (dicentang per gardu). Realisasi = gardu WO yang kunjungannya sudah dikirim regu.",
+      "WO = WO Inspeksi Gardu yang disusun di aplikasi; tempelan Excel lama tetap dipakai di bulannya (WO Inspeksi Gardu kini tidak bisa ditempel). Realisasi = gardu WO yang kunjungannya sudah dikirim regu; gardu tempelan dihitung bila dicentang atau dikunjungi regu lewat HP di bulan itu.",
   },
   {
     kunci: "pengukuran",
