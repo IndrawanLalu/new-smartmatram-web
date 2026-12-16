@@ -244,7 +244,7 @@ export default function InfoTiang({
           {!jtr && !tanpaGantiInduk && <button onClick={onSambungHilir} className={TOMBOL_PANEL}><Link2 size={13} /> Sambung hilir</button>}
           {!jtr && !tanpaGantiInduk && <button onClick={onTambahTiang} className={TOMBOL_PANEL}><Plus size={13} /> Tambah tiang</button>}
           {!jtr && !tanpaGantiInduk && <button onClick={onTambahTumpang} className={TOMBOL_PANEL}><Layers size={13} /> Tambah penyulang menumpang</button>}
-          {!jtr && !tanpaGantiInduk && <button onClick={() => onBalikArah(null)} className={TOMBOL_PANEL}><ArrowDownUp size={13} /> Balik arah</button>}
+          {!jtr && !tanpaGantiInduk && <button onClick={() => onBalikArah(null)} className={TOMBOL_PANEL}><ArrowDownUp size={13} /> Balik arah{t.penyulang ? ` ${t.penyulang}` : ""}{menumpang.length > 0 ? " (pemilik tiang)" : ""}</button>}
           {!jtr && !tanpaGantiInduk &&
             t.nama
               .filter((n) => !n.utama)
@@ -253,7 +253,7 @@ export default function InfoTiang({
                   <Waypoints size={13} /> Induk di {n.penyulang}
                 </button>,
                 <button key={`b-${n.penyulang}`} onClick={() => onBalikArah(n.penyulang)} className={TOMBOL_PANEL}>
-                  <ArrowDownUp size={13} /> Balik arah di {n.penyulang}
+                  <ArrowDownUp size={13} /> Balik arah {n.penyulang} (menumpang)
                 </button>,
               ])}
           {!jtr && (

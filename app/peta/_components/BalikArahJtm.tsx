@@ -32,7 +32,11 @@ interface Pratinjau {
   tiang: { kode: string; induk_lama: string | null; induk_baru: string | null }[];
   segmen: { lama: string; baru: string }[];
   segmen_sebagian: string[];
-  ikut_terbalik: string[];
+  /** Balik arah batang: penyulang yang menumpang di rantai — arahnya dikunci,
+   *  tidak ikut berubah (`jtm-balik-arah-tidak-menyeret.sql`). */
+  tetap?: string[];
+  /** Balik arah penyulang menumpang: pemilik tiang di rantai — arahnya tetap. */
+  pemilik?: string[];
 }
 
 interface LangkahProps {
@@ -40,17 +44,24 @@ interface LangkahProps {
   ke: string | null;
   /** Penyulang yang menumpang (null = batang). */
   penyulang: string | null;
+  /** Pemilik tiang (batang) — disebut supaya jelas penyulang mana yang dibalik. */
+  pemilik: string | null;
   onTanpaHulu: () => void;
   onBatal: () => void;
 }
 
 /** Petunjuk di panel kanan selama menunggu klik di peta. */
-export function LangkahBalikArah({ ke, penyulang, onTanpaHulu, onBatal }: LangkahProps) {
+export function LangkahBalikArah({ ke, penyulang, pemilik, onTanpaHulu, onBatal }: LangkahProps) {
   return (
     <div className="rounded-lg border border-sky-400/60 p-3 text-xs text-sky-100 space-y-2">
-      {penyulang && (
+      {penyulang ? (
         <p>
-          Balik arah <b>di {penyulang}</b> saja — klik tiang di lapisan {penyulang}. Arah batang pemiliknya tidak berubah.
+          Balik arah <b>{penyulang}</b> (menumpang) — klik tiang di lapisan {penyulang}.
+          {pemilik && <> Arah <b>{pemilik}</b> (pemilik tiang) tidak berubah.</>}
+        </p>
+      ) : pemilik && (
+        <p>
+          Balik arah <b>{pemilik}</b> (pemilik tiang). Penyulang yang menumpang tidak ikut berubah.
         </p>
       )}
       {ke && penyulang ? (
@@ -205,13 +216,25 @@ export default function BalikArahJtm({ dariId, keId, huluId, penyulang, oleh, on
       }
     >
       <div className="p-5 space-y-4 text-sm text-ink">
+        <div className="rounded-lg border border-line bg-slate-50 px-3 py-2 text-xs space-y-0.5">
+          <p>
+            <b>Yang berubah:</b> arah {p.penyulang}{penyulang ? " (menumpang)" : ""} — {p.tiang.length} tiang (
+            {p.tiang[p.tiang.length - 1].kode} … {pangkal.kode}).
+          </p>
+          <p>
+            <b>Yang tetap:</b>{" "}
+            {penyulang
+              ? `${(p.pemilik ?? []).length ? `${p.pemilik!.join(", ")} (pemilik tiang)` : "batang pemilik tiang"} dan penyulang lain.`
+              : (p.tetap ?? []).length
+                ? `${p.tetap!.join(", ")} (menumpang) — arahnya disimpan, tidak ikut terbalik.`
+                : "penyulang lain dan tiang di hulunya."}
+          </p>
+        </div>
         <p className="text-ink-soft">
           {pangkal.kode} jadi pangkal{pangkal.induk_baru ? `, menyambung dari ${pangkal.induk_baru}` : ""}.
           {p.lepas_dari && ` ${p.tiang[p.tiang.length - 1].kode} tidak lagi menyambung dari ${p.lepas_dari}.`} Cabang
-          yang keluar dari tengah rantai tetap di tiangnya.{" "}
-          {penyulang
-            ? `Hanya induk di ${p.penyulang} yang berubah — batang pemiliknya dan penyulang lain tetap.`
-            : "Arah jalur utama di percabangan rantai ini dikosongkan."}
+          yang keluar dari tengah rantai tetap di tiangnya.
+          {!penyulang && " Arah jalur utama di percabangan rantai ini dikosongkan."}
         </p>
 
         <div className="max-h-56 overflow-y-auto rounded-lg border border-line">
@@ -250,20 +273,13 @@ export default function BalikArahJtm({ dariId, keId, huluId, penyulang, oleh, on
           </div>
         )}
 
-        {(p.segmen_sebagian.length > 0 || p.ikut_terbalik.length > 0) && (
+        {p.segmen_sebagian.length > 0 && (
           <div className="flex gap-2 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2">
             <TriangleAlert size={14} className="shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              {p.segmen_sebagian.length > 0 && (
-                <p>
-                  Rantai hanya melewati sebagian segmen {p.segmen_sebagian.join(", ")} — pangkal/ujungnya tidak ditukar,
-                  periksa sendiri sesudahnya.
-                </p>
-              )}
-              {p.ikut_terbalik.length > 0 && (
-                <p>Penyulang yang menumpang di rantai ini ikut terbalik: {p.ikut_terbalik.join(", ")}.</p>
-              )}
-            </div>
+            <p>
+              Rantai hanya melewati sebagian segmen {p.segmen_sebagian.join(", ")} — pangkal/ujungnya tidak ditukar,
+              periksa sendiri sesudahnya.
+            </p>
           </div>
         )}
 

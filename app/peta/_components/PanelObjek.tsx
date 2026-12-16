@@ -251,7 +251,7 @@ export default function PanelObjek(p: Props) {
         )}
 
         {p.balik && (
-          <LangkahBalikArah ke={p.balik.ke} penyulang={p.balik.penyulang} onTanpaHulu={p.onTanpaHulu} onBatal={p.onBatalBalik} />
+          <LangkahBalikArah ke={p.balik.ke} penyulang={p.balik.penyulang} pemilik={tiang?.penyulang ?? null} onTanpaHulu={p.onTanpaHulu} onBatal={p.onBatalBalik} />
         )}
 
         {p.modeGabung && (
