@@ -12,6 +12,8 @@ import {
   OVERLOAD_PCT,
   HIGH_TEMP_C,
   KOLOM_PENGUKURAN,
+  ambilPenyulangMaster,
+  kunciGardu,
 } from "./usePengukuranGardu";
 
 export interface FilterGardu {
@@ -77,6 +79,17 @@ export function useFilterGardu(user: UserLike) {
     setSearched(true);
 
     try {
+      // Penyulang = penyulang Master Gardu (keputusan user 16 Des 2026), bukan
+      // salinan saat diukur. Kueri menarik gardu yang di master ada di penyulang
+      // itu ATAU yang salinannya menyebut penyulang itu; sesudah diganti
+      // penyulang master, disaring persis di bawah.
+      const lingkup = !canSeeAllUnits(user.role) && user.unit ? user.unit : f.ulp;
+      const peta = await ambilPenyulangMaster(lingkup);
+      const cariPeny = f.penyulang.trim().toUpperCase();
+      const kodePeny = cariPeny
+        ? [...new Set([...peta].filter(([, p]) => p.toUpperCase() === cariPeny).map(([k]) => k.split("|")[0]))]
+        : [];
+
       const data = await fetchAllRows<PengukuranGardu>(() => {
         let query = supabaseBrowser
           .from("pengukuran_gardu")
@@ -94,7 +107,12 @@ export function useFilterGardu(user: UserLike) {
         }
 
         // Identitas
-        if (f.penyulang) query = query.eq("penyulang", f.penyulang);
+        if (cariPeny) {
+          const aman = cariPeny.replace(/[,()"*%]/g, " ").trim();
+          query = kodePeny.length
+            ? query.or(`penyulang.ilike.${aman},no_gardu.in.(${kodePeny.map((k) => `"${k}"`).join(",")})`)
+            : query.ilike("penyulang", aman);
+        }
         if (f.noGardu) query = query.ilike("no_gardu", `%${f.noGardu}%`);
         if (f.tglDari) query = query.gte("tanggal_pengukuran", f.tglDari);
         if (f.tglSampai) query = query.lte("tanggal_pengukuran", f.tglSampai);
@@ -148,9 +166,14 @@ export function useFilterGardu(user: UserLike) {
         return query;
       });
 
+      const dataMaster = (data ?? []).map((r) => {
+        const m = peta.get(kunciGardu(r.no_gardu, r.petugas_unit));
+        return m && m !== r.penyulang ? { ...r, penyulang: m } : r;
+      }).filter((r) => !cariPeny || (r.penyulang ?? "").trim().toUpperCase() === cariPeny);
+
       // Deduplicate: satu baris per no_gardu (paling baru by tanggal)
       const seen = new Map<string, PengukuranGardu>();
-      for (const row of (data ?? []) as PengukuranGardu[]) {
+      for (const row of dataMaster) {
         const existing = seen.get(row.no_gardu);
         if (!existing || row.tanggal_pengukuran > existing.tanggal_pengukuran) {
           seen.set(row.no_gardu, row);

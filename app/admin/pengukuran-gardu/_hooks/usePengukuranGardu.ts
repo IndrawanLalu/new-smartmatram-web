@@ -285,14 +285,43 @@ function getHighCurrentItems(data: PengukuranGardu[]): HighCurrentItem[] {
   return result.sort((a, b) => b.max_arus - a.max_arus);
 }
 
+// ── Penyulang dari Master Gardu ──────────────────────────────────────────────
+// Keputusan user 16 Des 2026: penyulang di halaman pengukuran = penyulang di
+// Master Gardu SEKARANG, bukan salinan yang tersimpan saat diukur. Gardu yang
+// dipindah penyulang (mis. Pagutan → Batu Dawa) dulu hilang dari saringan
+// penyulang barunya. Gardu yang tidak ada di master memakai salinannya.
+
+/** "KODE|ULP" → penyulang master. */
+export type PetaPenyulang = Map<string, string>;
+
+export const kunciGardu = (kode: string | null, ulp: string | null) =>
+  `${(kode ?? "").trim().toUpperCase()}|${(ulp ?? "").trim().toUpperCase()}`;
+
+export async function ambilPenyulangMaster(ulp: string): Promise<PetaPenyulang> {
+  const rows = await fetchAllRows<{ id: string; kode: string; ulp: string; feeder: string | null }>(() => {
+    const q = supabaseBrowser.from("gardu").select("id,kode,ulp,feeder").order("id");
+    return ulp ? q.eq("ulp", ulp) : q;
+  });
+  const peta: PetaPenyulang = new Map();
+  for (const g of rows) {
+    const f = g.feeder?.trim();
+    if (f && !peta.has(kunciGardu(g.kode, g.ulp))) peta.set(kunciGardu(g.kode, g.ulp), f);
+  }
+  return peta;
+}
+
 // ── Hook ─────────────────────────────────────────────────────────────────────
 
 export function usePengukuranGardu(user: CurrentUser) {
   const now = new Date();
-  const [data, setData] = useState<PengukuranGardu[]>([]);
+  /** Catatan pengukuran apa adanya (penyulang = salinan saat diukur). */
+  const [mentah, setData] = useState<PengukuranGardu[]>([]);
   /** Hasil pemerataan pada jendela yang sama — dipakai HANYA untuk menentukan
    *  kondisi terakhir gardu, tidak ikut ke tabel Realisasi. */
-  const [penyeimbangan, setPenyeimbangan] = useState<PengukuranGardu[]>([]);
+  const [pemerataanMentah, setPenyeimbangan] = useState<PengukuranGardu[]>([]);
+  const [petaPenyulang, setPetaPenyulang] = useState<PetaPenyulang>(new Map());
+  /** Peta master per lingkup ULP — tidak ditarik ulang saat bulan berganti. */
+  const cachePeta = useRef(new Map<string, PetaPenyulang>());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterPengukuran>({
@@ -334,8 +363,6 @@ export function usePengukuranGardu(user: CurrentUser) {
           query = query.eq("petugas_unit", filter.ulp);
         }
 
-        if (filter.penyulang) query = query.eq("penyulang", filter.penyulang);
-
         return query;
       });
 
@@ -361,11 +388,19 @@ export function usePengukuranGardu(user: CurrentUser) {
         if (!canSeeAllUnits(user.role) && user.unit) q = q.eq("ulp", user.unit);
         else if (filter.ulp) q = q.eq("ulp", filter.ulp);
 
-        if (filter.penyulang) q = q.eq("penyulang", filter.penyulang);
-
         return q;
       });
 
+      // Saringan penyulang tidak lagi di kueri (salinan saat diukur bisa
+      // berbeda dengan master) — disaring di bawah setelah diganti penyulang master.
+      const lingkup = !canSeeAllUnits(user.role) && user.unit ? user.unit : filter.ulp;
+      let peta = cachePeta.current.get(lingkup);
+      if (!peta) {
+        peta = await ambilPenyulangMaster(lingkup);
+        cachePeta.current.set(lingkup, peta);
+      }
+
+      setPetaPenyulang(peta);
       setData(rows);
       setPenyeimbangan(hasilPemerataan.map(dariPenyeimbangan));
     } catch (e) {
@@ -373,7 +408,7 @@ export function usePengukuranGardu(user: CurrentUser) {
     } finally {
       setLoading(false);
     }
-  }, [user.role, user.unit, filter]);
+  }, [user.role, user.unit, filter.month, filter.year, filter.ulp]);
 
   useEffect(() => {
     fetchData();
@@ -406,7 +441,6 @@ export function usePengukuranGardu(user: CurrentUser) {
             if (!canSeeAllUnits(role) && unit) {
               if (row.petugas_unit !== unit) return;
             } else if (f.ulp && row.petugas_unit !== f.ulp) return;
-            if (f.penyulang && row.penyulang !== f.penyulang) return;
             setData((prev) => prev.some((r) => r.id === row.id) ? prev : [row, ...prev]);
           } else if (payload.eventType === "UPDATE") {
             const row = payload.new as unknown as PengukuranGardu;
@@ -424,6 +458,27 @@ export function usePengukuranGardu(user: CurrentUser) {
   }, []);
 
   // ── Derived Metrics ─────────────────────────────────────────────────────────
+
+  /** Ganti penyulang tiap baris dengan penyulang master (bila gardunya ada). */
+  const pakaiMaster = useCallback(
+    (rows: PengukuranGardu[]) =>
+      rows.map((r) => {
+        const m = petaPenyulang.get(kunciGardu(r.no_gardu, r.petugas_unit));
+        return m && m !== r.penyulang ? { ...r, penyulang: m } : r;
+      }),
+    [petaPenyulang],
+  );
+  const dataMaster = useMemo(() => pakaiMaster(mentah), [pakaiMaster, mentah]);
+  const pemerataanMaster = useMemo(() => pakaiMaster(pemerataanMentah), [pakaiMaster, pemerataanMentah]);
+
+  const data = useMemo(
+    () => (filter.penyulang ? dataMaster.filter((d) => d.penyulang === filter.penyulang) : dataMaster),
+    [dataMaster, filter.penyulang],
+  );
+  const penyeimbangan = useMemo(
+    () => (filter.penyulang ? pemerataanMaster.filter((d) => d.penyulang === filter.penyulang) : pemerataanMaster),
+    [pemerataanMaster, filter.penyulang],
+  );
 
   /**
    * Kondisi terakhir tiap gardu pada periode ini — dari pengukuran ATAU
@@ -523,10 +578,11 @@ export function usePengukuranGardu(user: CurrentUser) {
     return ids;
   }, [overloadData, highTempData, highCurrentItems, phaseOverloadItems]);
 
-  // Options untuk dropdown filter
+  // Pilihan dropdown: semua penyulang (master) di periode & ULP ini — dari data
+  // SEBELUM disaring penyulang, supaya pilihan lain tetap ada setelah memilih.
   const penyulangOptions = useMemo(
-    () => [...new Set(data.map((d) => d.penyulang).filter(Boolean))] as string[],
-    [data]
+    () => ([...new Set(dataMaster.map((d) => d.penyulang).filter(Boolean))] as string[]).sort(),
+    [dataMaster]
   );
 
   // Rata-rata beban (dari data terbaru per gardu)
