@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import { WARNA_SECTION } from "../_lib/warnaSld";
 
 /**
  * Lapisan Section JTM (X2, `scripts/jtm-section.sql`): gawang tiap tiang
@@ -28,8 +29,6 @@ export interface SectionPeta {
   hulu: { lat: number; lng: number } | null;
 }
 
-/** Warna section — terbaca di latar gelap, jalan, dan citra; berurutan per penyulang. */
-const WARNA_SECTION = ["#F472B6", "#34D399", "#60A5FA", "#FBBF24", "#A78BFA", "#F87171", "#2DD4BF", "#FB923C", "#A3E635", "#E879F9"];
 
 /** Kunci tiang di satu penyulang — tiang underbuild ada di section beberapa penyulang. */
 export const kunciSection = (tiangId: string, penyulang: string) => `${tiangId}|${penyulang.toUpperCase()}`;

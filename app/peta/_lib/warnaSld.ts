@@ -12,3 +12,9 @@ export function warnaPenyulang(daftar: string[]): Map<string, string> {
 }
 
 export const warnaDari = (warna: Map<string, string>, penyulang: string) => warna.get(penyulang.toUpperCase()) ?? ABU;
+
+/**
+ * Warna section — terbaca di latar gelap, jalan, dan citra; berurutan per
+ * penyulang. Dipakai lapisan Section di peta dan SLD cetak (warna sama).
+ */
+export const WARNA_SECTION = ["#F472B6", "#34D399", "#60A5FA", "#FBBF24", "#A78BFA", "#F87171", "#2DD4BF", "#FB923C", "#A3E635", "#E879F9"];

@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2, TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { Loader2, Printer, TriangleAlert } from "lucide-react";
 import { hitungBeban, type GarduInfo, type GrafSld } from "@/lib/sld";
 import type { RingkasPenyulang } from "../_hooks/useSld";
 import type { Penanda } from "../_hooks/usePenandaJtm";
@@ -72,6 +73,15 @@ function KartuSld({ graf, ringkas, warna, gardu, penanda }: {
       <div className="flex items-center gap-2">
         <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: warna }} />
         <p className="font-semibold text-sm flex-1 truncate">{graf.penyulang}</p>
+        <Link
+          href={`/peta/sld-cetak?penyulang=${encodeURIComponent(graf.penyulang)}`}
+          target="_blank"
+          title="SLD bergambar peta, kertas A3 (tab baru)"
+          className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold text-gray-200 hover:bg-white/5 shrink-0"
+          style={{ borderColor: GARIS }}
+        >
+          <Printer size={12} /> SLD A3
+        </Link>
       </div>
       <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
         <span className="text-gray-400">KMS jaringan</span><span className="font-medium">{angka(graf.km, 2)} kms</span>
