@@ -214,6 +214,10 @@ export const canAccessAdmin = (role: Role): boolean => true; // semua role bisa 
 /** Role yang bisa manage settings (WA group, dll) */
 export const canManageSettings = (role: Role) => role === "UP3" || role === "admin";
 
+/** Boleh menyetujui/mengembalikan pekerjaan — sama dengan `wajib_boleh_ulp` di database
+ *  (UP3 semua ULP, admin ULP-nya sendiri; ULP-nya diperiksa server). */
+export const bolehPutuskan = (role: string) => role === "UP3" || role === "admin";
+
 /** Filter data berdasarkan role dan unit user
  *
  * Pakai ini di setiap hook yang fetch data inspeksi/pohon:

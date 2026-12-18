@@ -12,7 +12,9 @@ import { KotakCari } from "@/app/admin/_kit/Field";
 import { PilihPeriode, PilihUlp } from "@/app/admin/_kit/Saringan";
 import { CHIP, CHIP_OFF, CHIP_ON } from "@/app/admin/_ui";
 import { nadaStatus } from "@/lib/statusUi";
-import { useInspeksiGardu, STATUS_TAMPIL, type TierGardu } from "./_hooks/useInspeksiGardu";
+import { bolehPutuskan } from "@/lib/roles";
+import SetujuiBanyak, { ubahSet } from "@/app/admin/_components/SetujuiBanyak";
+import { useInspeksiGardu, STATUS_TAMPIL, type BarisInspeksiGardu, type TierGardu } from "./_hooks/useInspeksiGardu";
 import TabelInspeksiGardu from "./_components/TabelInspeksiGardu";
 import DetailInspeksiGardu from "./_components/DetailInspeksiGardu";
 import WoIgardu from "./_components/WoIgardu";
@@ -37,6 +39,8 @@ const TABS = [
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 const TIER: ("SEMUA" | TierGardu)[] = ["SEMUA", "1", "2"];
+/** Bisa disetujui sekaligus: menunggu persetujuan, tanpa usulan titik gardu menunggu. */
+const bisaSetujuiSekaligus = (b: BarisInspeksiGardu) => b.statusDb === "Selesai" && !b.tertahan;
 
 export default function InspeksiGarduPage() {
   const user = useCurrentUser();
@@ -51,6 +55,12 @@ export default function InspeksiGarduPage() {
   const oleh = user.name ?? user.email ?? "";
   // Modal membaca dari daftar hidup: status berubah langsung sesudah aksi.
   const detail = idDetail ? (o.semua.find((b) => b.id === idDetail) ?? null) : null;
+  const [pilih, setPilih] = useState<Set<string>>(new Set());
+  // Setujui sekaligus: hanya UP3/admin (wajib_boleh_ulp), di saringan Menunggu persetujuan.
+  const modePilih = bolehPutuskan(user.role) && o.status === "Menunggu persetujuan" && !o.loading && !o.galat;
+  const dipilih = modePilih ? o.baris.filter((b) => pilih.has(b.id) && bisaSetujuiSekaligus(b)) : [];
+  const lewatDetail = o.baris.filter((b) => b.statusDb === "Selesai" && b.tertahan).length;
+  const ubahPilih = (ids: string[], aktif: boolean) => setPilih((p) => ubahSet(p, ids, aktif));
 
   const unduh = async () => {
     setMengunduh(true);
@@ -125,7 +135,25 @@ export default function InspeksiGarduPage() {
               </div>
             </div>
           ) : (
-            <TabelInspeksiGardu key={`${o.ulp}-${o.tahun}-${o.bulan}-${o.tier}-${o.status}-${o.cari}`} baris={o.baris} loading={o.loading} onDetail={(b) => setIdDetail(b.id)} />
+            <>
+              {modePilih && o.baris.length > 0 && (
+                <SetujuiBanyak
+                  jumlah={dipilih.length}
+                  satuan="inspeksi gardu"
+                  keterangan="Sama dengan menekan Setujui satu per satu: kunjungan dihitung realisasi dan item WO-nya selesai. Mengembalikan tetap lewat detail karena wajib beralasan."
+                  catatan={lewatDetail > 0 ? `${lewatDetail} titik gardunya menunggu — setujui lewat detail.` : null}
+                  onBatalPilih={() => setPilih(new Set())}
+                  onSetujui={() => o.setujuiBanyak(dipilih.map((b) => b.id), oleh)}
+                />
+              )}
+              <TabelInspeksiGardu
+                key={`${o.ulp}-${o.tahun}-${o.bulan}-${o.tier}-${o.status}-${o.cari}`}
+                baris={o.baris}
+                loading={o.loading}
+                onDetail={(b) => setIdDetail(b.id)}
+                pilihan={modePilih ? { aktif: pilih, bisa: bisaSetujuiSekaligus, ubah: ubahPilih } : undefined}
+              />
+            </>
           )}
         </>
       )}

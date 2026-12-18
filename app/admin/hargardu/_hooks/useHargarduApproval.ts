@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { type CurrentUser, canSeeAllUnits } from "@/lib/roles";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import type { HasilSetujuiBanyak } from "@/app/admin/_components/SetujuiBanyak";
 
 export interface PemeliharaanMenunggu {
   id: string;
@@ -35,15 +36,6 @@ export interface PemeliharaanMenunggu {
   wo_label?: string | null;
   wo_tgl?: string | null;
 }
-
-/** Jawaban `setujui_pemeliharaan_banyak`. */
-export interface HasilSetujuiBanyak {
-  disetujui: number;
-  dilewati: { gardu: string; sebab: string }[];
-}
-
-/** Yang boleh memutuskan — sama dengan `wajib_boleh_ulp` di database. */
-export const bolehPutuskan = (role: string) => role === "UP3" || role === "admin";
 
 const BLN_WO = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
@@ -394,7 +386,9 @@ export function useHargarduApproval(user: CurrentUser) {
     const { data, error: e } = await supabaseBrowser.rpc("setujui_pemeliharaan_banyak", { p_id: ids, p_nama: oleh });
     if (e) throw new Error(e.message);
     muat();
-    return data as HasilSetujuiBanyak;
+    // Fungsi ini lebih dulu ada dan menamai kodenya `gardu`.
+    const h = data as { disetujui: number; dilewati: { gardu: string; sebab: string }[] };
+    return { disetujui: h.disetujui, dilewati: h.dilewati.map((d) => ({ kode: d.gardu, sebab: d.sebab })) };
   };
 
   /**

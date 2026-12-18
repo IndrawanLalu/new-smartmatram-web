@@ -23,12 +23,14 @@ interface Props {
   d: InspeksiMenunggu;
   memproses: string | null;
   oleh: string;
+  /** UP3/admin — sama dengan pemeriksaan ULP di `putuskan_inspeksi_jtr`. */
+  bolehPutus: boolean;
   onTutup: () => void;
   putuskan: (id: string, setuju: boolean, catatan?: string) => Promise<void>;
   batalkan: (id: string, alasan: string) => Promise<void>;
 }
 
-export default function DetailInspeksiJtrModal({ d, memproses, oleh, onTutup, putuskan, batalkan }: Props) {
+export default function DetailInspeksiJtrModal({ d, memproses, oleh, bolehPutus, onTutup, putuskan, batalkan }: Props) {
   const toast = useToast();
   const [banding, setBanding] = useState<Banding | null>(null);
   const [galatBanding, setGalatBanding] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export default function DetailInspeksiJtrModal({ d, memproses, oleh, onTutup, pu
     }
   };
 
-  const menunggu = d.status === "Selesai";
+  const menunggu = d.status === "Selesai" && bolehPutus;
   const bisaBatal = !d.sementara && d.status !== "Diverifikasi" && d.status !== "Dibatalkan";
 
   const footer = (

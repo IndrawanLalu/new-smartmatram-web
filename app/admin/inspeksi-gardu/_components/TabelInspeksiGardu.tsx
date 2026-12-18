@@ -6,6 +6,7 @@ import { CARD } from "@/app/admin/_ui";
 import { fotoKecil } from "@/lib/fotoKecil";
 import { NADA_UI, nadaStatus } from "@/lib/statusUi";
 import type { BarisInspeksiGardu } from "../_hooks/useInspeksiGardu";
+import { KepalaPilih, SelPilih, type PilihanBaris } from "@/app/admin/_components/SetujuiBanyak";
 
 /** Daftar kunjungan Inspeksi Gardu — 20 baris, klik → detail. */
 
@@ -20,11 +21,20 @@ export const NADA_PRIORITAS: Record<string, string> = {
 export const tanggal = (iso: string) =>
   new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Makassar" });
 
-export default function TabelInspeksiGardu({ baris, loading, onDetail }: { baris: BarisInspeksiGardu[]; loading: boolean; onDetail: (b: BarisInspeksiGardu) => void }) {
+interface Props {
+  baris: BarisInspeksiGardu[];
+  loading: boolean;
+  onDetail: (b: BarisInspeksiGardu) => void;
+  /** Pilih banyak untuk Setujui sekaligus; tidak diberikan = tanpa kotak centang. */
+  pilihan?: PilihanBaris<BarisInspeksiGardu>;
+}
+
+export default function TabelInspeksiGardu({ baris, loading, onDetail, pilihan }: Props) {
   const [halaman, setHalaman] = useState(1);
   const total = Math.max(1, Math.ceil(baris.length / PAGE));
   const hal = Math.min(halaman, total);
   const tampil = baris.slice((hal - 1) * PAGE, hal * PAGE);
+  const bisaDiHal = pilihan ? tampil.filter(pilihan.bisa).map((b) => b.id) : [];
 
   if (loading) {
     return <div className={`${CARD} p-8 flex items-center justify-center gap-2 text-sm text-ink-soft`}><Loader2 size={16} className="animate-spin" /> Memuat inspeksi…</div>;
@@ -38,13 +48,25 @@ export default function TabelInspeksiGardu({ baris, loading, onDetail }: { baris
         <table className="w-full border-collapse text-sm">
           <thead className="kepala-kit bg-surface">
             <tr>
+              {pilihan && <KepalaPilih ids={bisaDiHal} aktif={pilihan.aktif} ubah={pilihan.ubah} className={TH} />}
               <th className={TH}>Tanggal</th><th className={TH}>Gardu</th><th className={TH}>Tier</th>
               <th className={TH}>Temuan</th><th className={TH}>Foto</th><th className={TH}>Petugas</th><th className={TH}>Status</th>
             </tr>
           </thead>
           <tbody>
             {tampil.map((b) => (
-              <tr key={b.id} onClick={() => onDetail(b)} className="cursor-pointer hover:bg-navy-50/40">
+              <tr key={b.id} onClick={() => onDetail(b)} className={`cursor-pointer ${pilihan?.aktif.has(b.id) ? "bg-navy-50/70" : "hover:bg-navy-50/40"}`}>
+                {pilihan && (
+                  <SelPilih
+                    id={b.id}
+                    label={b.garduKode}
+                    bisa={pilihan.bisa(b)}
+                    aktif={pilihan.aktif}
+                    ubah={pilihan.ubah}
+                    className={TD}
+                    lain={b.tertahan ? <span title="Usulan titik gardu menunggu — setujui lewat detail" className="text-[10px] text-ink-muted">detail</span> : null}
+                  />
+                )}
                 <td className={`${TD} whitespace-nowrap text-ink-soft`}>{tanggal(b.tgl)}</td>
                 <td className={TD}>
                   <p className="font-semibold text-ink text-sm">{b.garduKode}{b.garduNama ? ` · ${b.garduNama}` : ""}</p>

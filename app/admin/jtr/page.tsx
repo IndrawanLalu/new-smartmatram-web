@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BookOpen, CheckCheck, ClipboardList, Download, LayoutDashboard, ListChecks, Loader2, Map, Network, SearchCheck, Send, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { useCurrentUser } from "@/app/admin/_context/UserContext";
-import { canManageSettings } from "@/lib/roles";
-import { useDaftarJtr, STATUS_JTR } from "./_hooks/useApprovalJtr";
+import { bolehPutuskan, canManageSettings } from "@/lib/roles";
+import SetujuiBanyak, { ubahSet } from "@/app/admin/_components/SetujuiBanyak";
+import { useDaftarJtr, STATUS_JTR, type InspeksiMenunggu } from "./_hooks/useApprovalJtr";
 import TabelJtr from "./_components/TabelJtr";
 import DetailInspeksiJtrModal from "./_components/DetailInspeksiJtrModal";
 import DashboardJtr from "./_components/DashboardJtr";
@@ -58,6 +59,8 @@ const TABS = [
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
+/** Bisa dicentang: menunggu persetujuan. Daftar periksanya diperiksa server. */
+const bisaSetujuiSekaligus = (d: InspeksiMenunggu) => d.status === "Selesai" && !d.sementara;
 
 export default function JtrPage() {
   const user = useCurrentUser();
@@ -79,6 +82,12 @@ export default function JtrPage() {
   const bolehSetel = canManageSettings(user.role);
   const tabTampil = useMemo(() => TABS.filter((t) => !t.setelan || bolehSetel), [bolehSetel]);
   const detail = idDetail ? (o.semua.find((d) => d.id === idDetail) ?? null) : null;
+  const bolehPutus = bolehPutuskan(user.role);
+  const [pilih, setPilih] = useState<Set<string>>(new Set());
+  // Setujui sekaligus: hanya UP3/admin (wajib_boleh_ulp), di saringan Menunggu persetujuan.
+  const modePilih = bolehPutus && o.status === "Menunggu persetujuan" && !o.loading && !o.galat;
+  const dipilih = modePilih ? o.baris.filter((d) => pilih.has(d.id) && bisaSetujuiSekaligus(d)) : [];
+  const ubahPilih = (ids: string[], aktif: boolean) => setPilih((p) => ubahSet(p, ids, aktif));
   const oleh = user.name ?? user.email ?? "";
   const berpenyaring = tab === "daftar" || tab === "dashboard" || tab === "jaringan" || tab === "temuan";
 
@@ -151,7 +160,23 @@ export default function JtrPage() {
               </div>
             </div>
           ) : (
-            <TabelJtr baris={o.baris} loading={o.loading} onDetail={(d) => setIdDetail(d.id)} />
+            <>
+              {modePilih && o.baris.length > 0 && (
+                <SetujuiBanyak
+                  jumlah={dipilih.length}
+                  satuan="inspeksi JTR"
+                  keterangan="Sama dengan menekan Setujui satu per satu. Yang daftar periksanya belum bersih (kabel belum jelas asalnya, tiang tanpa kabel, usulan titik gardu menunggu) dilewati dan disebutkan — setujui lewat rincian. Temuan tidak menghalangi."
+                  onBatalPilih={() => setPilih(new Set())}
+                  onSetujui={() => o.setujuiBanyak(dipilih.map((d) => d.id))}
+                />
+              )}
+              <TabelJtr
+                baris={o.baris}
+                loading={o.loading}
+                onDetail={(d) => setIdDetail(d.id)}
+                pilihan={modePilih ? { aktif: pilih, bisa: bisaSetujuiSekaligus, ubah: ubahPilih } : undefined}
+              />
+            </>
           )}
         </>
       )}
@@ -186,6 +211,7 @@ export default function JtrPage() {
           d={detail}
           memproses={o.memproses}
           oleh={oleh}
+          bolehPutus={bolehPutus}
           onTutup={() => setIdDetail(null)}
           putuskan={o.putuskan}
           batalkan={o.batalkan}

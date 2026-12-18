@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { type CurrentUser, canSeeAllUnits } from "@/lib/roles";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import type { HasilSetujuiBanyak } from "@/app/admin/_components/SetujuiBanyak";
 
 export interface InspeksiMenunggu {
   id: string;
@@ -312,6 +313,19 @@ export function useDaftarJtr(user: CurrentUser) {
     rpc(id, "putuskan_inspeksi_jtr", { p_id: id, p_setuju: setuju, p_nama: oleh, p_catatan: catatan ?? null });
 
   /**
+   * Setujui banyak sekaligus (scripts/setujui-banyak-igardu-jtr.sql). Yang
+   * daftar periksanya belum bersih (kabel belum jelas, tiang tanpa kabel,
+   * usulan titik menunggu) dilewati server beserta sebabnya. Banyak baris
+   * berubah status → muat ulang daftar.
+   */
+  const setujuiBanyak = async (ids: string[]): Promise<HasilSetujuiBanyak> => {
+    const { data, error: e } = await supabaseBrowser.rpc("setujui_inspeksi_jtr_banyak", { p_id: ids, p_nama: oleh });
+    if (e) throw new Error(e.message);
+    muat();
+    return data as HasilSetujuiBanyak;
+  };
+
+  /**
    * BUKAN penolakan. Menolak = "ulangi"; membatalkan = "jangan diulang" (salah
    * objek, uji coba). Tiang yang sudah dinilai tidak ikut dibatalkan — tiangnya
    * nyata berdiri di lapangan.
@@ -322,7 +336,7 @@ export function useDaftarJtr(user: CurrentUser) {
   return {
     semua, baris, hitung, loading, galat, memproses,
     ulp, setUlp, daftarUlp, bulan, setBulan, tahun, setTahun, daftarTahun, cari, setCari, status, setStatus,
-    muat, putuskan, batalkan,
+    muat, putuskan, setujuiBanyak, batalkan,
   };
 }
 

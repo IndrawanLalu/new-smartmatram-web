@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { canSeeAllUnits, UNITS, type CurrentUser } from "@/lib/roles";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import type { HasilSetujuiBanyak } from "@/app/admin/_components/SetujuiBanyak";
 
 /**
  * Inspeksi Gardu Tier 1/2 — daftar kunjungan, detail temuan, dan pemeriksaan
@@ -235,6 +236,17 @@ export function useInspeksiGardu(user: CurrentUser) {
     await segarkanSatu(id);
   };
   const verifikasi = (id: string, oleh: string) => rpc("verifikasi_inspeksi_gardu", { p_id: id, p_oleh: oleh }, id);
+  /**
+   * Setujui banyak sekaligus (scripts/setujui-banyak-igardu-jtr.sql). Yang
+   * usulan titiknya masih menunggu dilewati server. Banyak baris berubah
+   * status → muat ulang daftar, bukan tambal satu-satu.
+   */
+  const setujuiBanyak = async (ids: string[], oleh: string): Promise<HasilSetujuiBanyak> => {
+    const { data, error } = await supabaseBrowser.rpc("setujui_inspeksi_gardu_banyak", { p_id: ids, p_oleh: oleh });
+    if (error) throw new Error(error.message);
+    muat();
+    return data as HasilSetujuiBanyak;
+  };
   const kembalikan = (id: string, alasan: string, oleh: string) =>
     rpc("kembalikan_inspeksi_gardu", { p_id: id, p_alasan: alasan, p_oleh: oleh }, id);
   const batalkan = (id: string, alasan: string, oleh: string) =>
@@ -259,6 +271,6 @@ export function useInspeksiGardu(user: CurrentUser) {
     semua, baris, hitung, kategori, loading, galat,
     ulp, setUlp, daftarUlp, bulan, setBulan, tahun, setTahun, daftarTahun,
     tier, setTier, status, setStatus, cari, setCari,
-    muat, temuanDari, verifikasi, kembalikan, batalkan, selesaikanTemuan, putuskanTitik, simpanKategori,
+    muat, temuanDari, verifikasi, setujuiBanyak, kembalikan, batalkan, selesaikanTemuan, putuskanTitik, simpanKategori,
   };
 }

@@ -6,6 +6,7 @@ import { CARD } from "@/app/admin/_ui";
 import { statusTampil, type InspeksiMenunggu } from "../_hooks/useApprovalJtr";
 import { NADA_STATUS, km, rentangKerja, tgl } from "../_lib/tampilan";
 import IkonKolom from "@/app/admin/_kit/IkonKolom";
+import { KepalaPilih, SelPilih, type PilihanBaris } from "@/app/admin/_components/SetujuiBanyak";
 
 /**
  * Daftar inspeksi JTR — satu baris satu gardu, klik → modal persetujuan
@@ -20,13 +21,16 @@ interface Props {
   baris: InspeksiMenunggu[];
   loading: boolean;
   onDetail: (d: InspeksiMenunggu) => void;
+  /** Pilih banyak untuk Setujui sekaligus; tidak diberikan = tanpa kotak centang. */
+  pilihan?: PilihanBaris<InspeksiMenunggu>;
 }
 
-export default function TabelJtr({ baris, loading, onDetail }: Props) {
+export default function TabelJtr({ baris, loading, onDetail, pilihan }: Props) {
   const [halaman, setHalaman] = useState(1);
   const total = Math.max(1, Math.ceil(baris.length / PAGE_SIZE));
   const hal = Math.min(halaman, total);
   const tampil = baris.slice((hal - 1) * PAGE_SIZE, hal * PAGE_SIZE);
+  const bisaDiHal = pilihan ? tampil.filter(pilihan.bisa).map((d) => d.id) : [];
 
   if (loading) {
     return (
@@ -54,6 +58,7 @@ export default function TabelJtr({ baris, loading, onDetail }: Props) {
         <table className="w-full border-collapse text-sm">
           <thead className="kepala-kit bg-surface">
             <tr>
+              {pilihan && <KepalaPilih ids={bisaDiHal} aktif={pilihan.aktif} ubah={pilihan.ubah} className={TH} />}
               <th className={TH}><IkonKolom teks="Gardu" />Gardu</th>
               <th className={TH}><IkonKolom teks="Penyulang" />Penyulang</th>
               <th className={TH}><IkonKolom teks="WO" />WO</th>
@@ -70,7 +75,14 @@ export default function TabelJtr({ baris, loading, onDetail }: Props) {
             {tampil.map((d) => {
               const status = statusTampil(d.status);
               return (
-                <tr key={d.id} onClick={() => onDetail(d)} className="cursor-pointer hover:bg-navy-50/60 transition-colors">
+                <tr
+                  key={d.id}
+                  onClick={() => onDetail(d)}
+                  className={`cursor-pointer transition-colors ${pilihan?.aktif.has(d.id) ? "bg-navy-50/70" : "hover:bg-navy-50/60"}`}
+                >
+                  {pilihan && (
+                    <SelPilih id={d.id} label={d.gardu_kode} bisa={pilihan.bisa(d)} aktif={pilihan.aktif} ubah={pilihan.ubah} className={TD} />
+                  )}
                   <td className={TD}>
                     <p className="font-semibold text-ink">{d.gardu_kode}</p>
                     <p className="text-[11px] text-ink-muted truncate max-w-48">{d.gardu_nama ?? "—"} · {d.ulp}</p>

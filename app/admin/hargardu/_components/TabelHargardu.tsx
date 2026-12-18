@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { CARD } from "@/app/admin/_ui";
 import { statusTampil, type PemeliharaanMenunggu, type StatusHargardu } from "../_hooks/useHargarduApproval";
 import IkonKolom from "@/app/admin/_kit/IkonKolom";
+import { KepalaPilih, SelPilih, type PilihanBaris } from "@/app/admin/_components/SetujuiBanyak";
 
 /**
  * Daftar pemeliharaan gardu — tabel 20 baris, klik baris → modal
@@ -48,18 +49,13 @@ export function rentangKerja(padam: string | null, selesai: string | null) {
   return `${tgl(padam)} – ${tgl(selesai)}`;
 }
 
-/** Pilih banyak untuk Setujui sekaligus; tidak diberikan = tanpa kotak centang. */
-interface Pilihan {
-  aktif: Set<string>;
-  bisa: (d: PemeliharaanMenunggu) => boolean;
-  ubah: (ids: string[], pilih: boolean) => void;
-}
 
 interface Props {
   baris: PemeliharaanMenunggu[];
   loading: boolean;
   onDetail: (d: PemeliharaanMenunggu) => void;
-  pilihan?: Pilihan;
+  /** Pilih banyak untuk Setujui sekaligus; tidak diberikan = tanpa kotak centang. */
+  pilihan?: PilihanBaris<PemeliharaanMenunggu>;
 }
 
 export default function TabelHargardu({ baris, loading, onDetail, pilihan }: Props) {
@@ -68,7 +64,6 @@ export default function TabelHargardu({ baris, loading, onDetail, pilihan }: Pro
   const hal = Math.min(halaman, total);
   const tampil = baris.slice((hal - 1) * PAGE_SIZE, hal * PAGE_SIZE);
   const bisaDiHal = pilihan ? tampil.filter(pilihan.bisa).map((d) => d.id) : [];
-  const semuaHal = bisaDiHal.length > 0 && bisaDiHal.every((id) => pilihan?.aktif.has(id));
 
   if (loading) {
     return (
@@ -96,18 +91,7 @@ export default function TabelHargardu({ baris, loading, onDetail, pilihan }: Pro
         <table className="w-full border-collapse text-sm">
           <thead className="kepala-kit bg-surface">
             <tr>
-              {pilihan && (
-                <th className={`${TH} w-8`}>
-                  <input
-                    type="checkbox"
-                    checked={semuaHal}
-                    disabled={bisaDiHal.length === 0}
-                    onChange={() => pilihan.ubah(bisaDiHal, !semuaHal)}
-                    className="accent-navy-600"
-                    aria-label="Pilih semua di halaman ini yang bisa disetujui sekaligus"
-                  />
-                </th>
-              )}
+              {pilihan && <KepalaPilih ids={bisaDiHal} aktif={pilihan.aktif} ubah={pilihan.ubah} className={TH} />}
               <th className={TH}><IkonKolom teks="Gardu" />Gardu</th>
               <th className={TH}><IkonKolom teks="Penyulang" />Penyulang</th>
               <th className={TH}><IkonKolom teks="WO" />WO</th>
@@ -131,20 +115,17 @@ export default function TabelHargardu({ baris, loading, onDetail, pilihan }: Pro
                   className={`cursor-pointer transition-colors ${pilihan?.aktif.has(d.id) ? "bg-navy-50/70" : "hover:bg-navy-50/60"}`}
                 >
                   {pilihan && (
-                    // Klik kotak tidak membuka detail.
-                    <td className={TD} onClick={(e) => e.stopPropagation()}>
-                      {pilihan.bisa(d) ? (
-                        <input
-                          type="checkbox"
-                          checked={pilihan.aktif.has(d.id)}
-                          onChange={(e) => pilihan.ubah([d.id], e.target.checked)}
-                          className="accent-navy-600"
-                          aria-label={`Pilih ${d.gardu_kode}`}
-                        />
-                      ) : d.usulan_menunggu > 0 ? (
+                    <SelPilih
+                      id={d.id}
+                      label={d.gardu_kode}
+                      bisa={pilihan.bisa(d)}
+                      aktif={pilihan.aktif}
+                      ubah={pilihan.ubah}
+                      className={TD}
+                      lain={d.usulan_menunggu > 0 ? (
                         <span title="Ada koreksi master menunggu — setujui lewat detail" className="text-[10px] text-ink-muted">detail</span>
                       ) : null}
-                    </td>
+                    />
                   )}
                   <td className={TD}>
                     <p className="font-semibold text-ink">{d.gardu_kode}</p>
