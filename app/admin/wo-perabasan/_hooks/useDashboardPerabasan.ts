@@ -3,20 +3,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { fetchAllRows } from "@/lib/supabasePaginate";
+import { tglRealisasiPerabasan } from "@/lib/perabasanTanggal";
 import type { TitikBulan } from "@/app/admin/_components/TrenBulananArsir";
 import type { ItemBatang } from "@/app/admin/_components/DaftarBatang";
 
 /**
  * Ringkasan setahun Perabasan — dalam KILOMETER.
  *
- * Capaian = segmen DIVERIFIKASI saja, dibukukan pada tanggal MULAI dirabas
- * (3 Nov 2026) — aturan yang sama dengan Rekap Kinerja. Laporan yang
+ * Capaian = segmen DIVERIFIKASI saja, dibukukan pada tanggal realisasi
+ * (lib/perabasanTanggal: tanggal selesai sejak Des 2026) — aturan yang sama
+ * dengan Rekap Kinerja. Laporan yang
  * belum diperiksa bukan capaian: kalau ikut dihitung, angkanya turun lagi saat
  * admin mengembalikannya.
  */
 
-/** `tgl` = tanggal MULAI dirabas — bulan realisasi (keputusan user 3 Nov 2026), sama dengan Rekap Kinerja. */
+/** `tgl` = tanggal realisasi (lib/perabasanTanggal), sama dengan Rekap Kinerja. */
 interface Item { ulp: string; regu: string | null; panjang_km: number | null; tgl: string }
+interface BarisItem { ulp: string; regu: string | null; panjang_km: number | null; tgl_mulai: string | null; tgl_selesai: string | null }
 interface Wo { target_km: number; pohon_dirabas: number }
 
 const BULAN_PENDEK = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -34,10 +37,10 @@ export function useDashboardPerabasan(ulp: string, tahun: number) {
     const qItem = () => {
       let x = supabaseBrowser
         .from("wo_perabasan_item")
-        .select("ulp,regu,panjang_km,tgl:tgl_mulai")
+        .select("ulp,regu,panjang_km,tgl_mulai,tgl_selesai")
         .eq("status", "Diverifikasi")
-        .gte("tgl_mulai", `${tahun - 1}-01-01`)
-        .lte("tgl_mulai", `${tahun}-12-31`)
+        // Lebar: tanggal mulai ATAU selesai di rentang; tanggal realisasinya disaring sesudah dimuat.
+        .or(`and(tgl_mulai.gte.${tahun - 1}-01-01,tgl_mulai.lte.${tahun}-12-31),and(tgl_selesai.gte.${tahun - 1}-01-01,tgl_selesai.lte.${tahun}-12-31)`)
         .order("id");
       if (ulp !== "SEMUA") x = x.eq("ulp", ulp);
       return x;
@@ -56,7 +59,8 @@ export function useDashboardPerabasan(ulp: string, tahun: number) {
     if (ulp !== "SEMUA") qTunggu = qTunggu.eq("ulp", ulp);
 
     try {
-      const [i, w, t] = await Promise.all([fetchAllRows<Item>(qItem), fetchAllRows<Wo>(qWo), qTunggu]);
+      const [b, w, t] = await Promise.all([fetchAllRows<BarisItem>(qItem), fetchAllRows<Wo>(qWo), qTunggu]);
+      const i: Item[] = b.map((x) => ({ ulp: x.ulp, regu: x.regu, panjang_km: x.panjang_km, tgl: tglRealisasiPerabasan(x.tgl_mulai, x.tgl_selesai) ?? "" }));
       if (t.error) throw new Error(t.error.message);
       return { i, w, t: t.count ?? 0, error: null as string | null };
     } catch (e) {
