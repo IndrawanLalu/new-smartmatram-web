@@ -17,6 +17,8 @@ import { BTN_PRIMARY } from "@/app/admin/_ui";
 /** Jawaban fungsi `setujui_*_banyak`. */
 export interface HasilSetujuiBanyak {
   disetujui: number;
+  /** Inspeksi JTR: usulan titik gardu < 20 m yang ikut disetujui. */
+  titik?: number;
   dilewati: { kode: string; sebab: string }[];
 }
 
@@ -42,7 +44,7 @@ export default function SetujuiBanyak({ jumlah, satuan, keterangan, catatan, onB
     setSibuk(true);
     try {
       const h = await onSetujui();
-      if (h.disetujui > 0) toast.success(`${h.disetujui} ${satuan} disetujui.`);
+      if (h.disetujui > 0) toast.success(`${h.disetujui} ${satuan} disetujui${h.titik ? `, ${h.titik} titik gardu < 20 m ikut disetujui` : ""}.`);
       if (h.dilewati.length > 0) {
         toast.error(`${h.dilewati.length} dilewati — ${h.dilewati.map((d) => `${d.kode}: ${d.sebab}`).join(" · ")}`);
       }

@@ -165,7 +165,7 @@ export default function JtrPage() {
                 <SetujuiBanyak
                   jumlah={dipilih.length}
                   satuan="inspeksi JTR"
-                  keterangan="Sama dengan menekan Setujui satu per satu. Yang daftar periksanya belum bersih (kabel belum jelas asalnya, tiang tanpa kabel, usulan titik gardu menunggu) dilewati dan disebutkan — setujui lewat rincian. Temuan tidak menghalangi."
+                  keterangan="Sama dengan menekan Setujui satu per satu. Usulan titik gardu yang bergeser kurang dari 20 m ikut disetujui. Yang belum bersih (kabel belum jelas asalnya, tiang tanpa kabel, titik gardu bergeser 20 m atau lebih) dilewati dan disebutkan — setujui lewat rincian. Temuan tidak menghalangi."
                   onBatalPilih={() => setPilih(new Set())}
                   onSetujui={() => o.setujuiBanyak(dipilih.map((d) => d.id))}
                 />
